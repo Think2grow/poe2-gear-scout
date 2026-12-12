@@ -47,7 +47,8 @@ LEAK_PATTERNS = [
     ("API key (sk-)", re.compile(r"\bs" + r"k-[A-Za-z0-9_-]{8,}")),
     ("AWS key", re.compile(r"\bAK" + r"IA[0-9A-Z]{12,}")),
     ("the word pass" "word", re.compile("pass" + "word", re.I)),
-    ("the word api" "_key", re.compile("api" + r"[_-]?" + "key", re.I)),
+    # an api-key name assigned a literal value (a header *name* such as x-api-key passing a variable is fine)
+    ("an api" "_key value", re.compile("api" + r"[_-]?" + "key" + r"""["']?\s*[:=]\s*["'0-9]""", re.I)),
 ]
 
 

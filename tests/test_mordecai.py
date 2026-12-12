@@ -206,7 +206,7 @@ class RequestShape(unittest.TestCase):
         b = M.build_request(self.s, self.sys, [])
         h = M.request_headers(FAKE_KEY, b)
         self.assertEqual(h["anthropic-version"], "2026-10-21")
-        self.assertEqual(h["authorization"], "Bearer " + FAKE_KEY)
+        self.assertEqual(h["x-api-key"], FAKE_KEY); self.assertNotIn("authorization", h)
         self.assertEqual(h["anthropic-beta"], "server-side-fallback-2026-07-01")
         s = dict(self.s, fallbacks=False, web_search=False)
         b = M.build_request(s, self.sys, [])

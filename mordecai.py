@@ -922,7 +922,7 @@ def build_request(settings, system_text, messages, container=None):
 
 def request_headers(key, body):
     h = {"content-type": "application/json", "accept": "text/event-stream" if body.get("stream") else "application/json",
-         "anthropic-version": API_VERSION, "authorization": "Bearer " + key,
+         "anthropic-version": API_VERSION, "x-api-key": key,
          "user-agent": "PoE2-Gear-Scout-Mordecai"}
     if "fallbacks" in body:
         h["anthropic-beta"] = FALLBACK_BETA
