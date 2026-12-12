@@ -152,8 +152,13 @@ def _base_of(lines, bases):
     return best
 
 
-def convert_item(raw, bases):
-    """A PoB item (its saved text) -> in-game Ctrl+C text Gear Scout can read. Returns (text, base) or (None, why)."""
+NOT_MOD_LINES = ("Corrupted", "Twice Corrupted", "Mirrored", "Sanctified")
+
+
+def convert_item(raw, bases, ranges=None):
+    """A PoB item (its saved text) -> in-game Ctrl+C text Gear Scout can read. Returns (text, base) or (None, why).
+    ranges: {mod line number (1 = first mod line): roll 0-1} from PoB's <ModRange id=.. range=..> children
+    (PoB 1.0 stores rolls there); an inline {range:x} tag wins, and a roll PoB didn't store is the midpoint."""
     lines = [l.rstrip() for l in raw.replace("\r", "").split("\n")]
     lines = [l.strip() for l in lines if l.strip()]
     if not lines or not lines[0].lower().startswith("rarity:"):
@@ -204,18 +209,23 @@ def convert_item(raw, bases):
             mod_lines.append(l)      # a mod that happens to contain a colon
     # mods: first `implicit_n` are runes/enchants/implicits, the rest explicit
     impl, expl, corrupted = [], [], False
+    mod_no = 0                                   # PoB numbers mod lines 1, 2, ... in this order
     for n, l in enumerate(mod_lines):
         if l in ("Corrupted", "Twice Corrupted"):
             corrupted = True
             continue
-        if l in ("Mirrored", "Sanctified"):
+        if l in NOT_MOD_LINES:
             continue
+        mod_no += 1
         text, tags = _strip_tags(l)
         if "variant" in tags and variant and variant not in str(tags["variant"]).split(","):
             continue
         if tags.get("disabled"):
             continue
-        text = apply_range(text, tags.get("range", "0.5"))
+        rng = tags.get("range")
+        if rng is None or rng is True:
+            rng = str((ranges or {}).get(mod_no, 0.5))
+        text = apply_range(text, rng)
         mtags = set(str(tags.get("tags", "")).split(",")) if tags.get("tags") else set()
         if catalyst and cat_q and mtags & CATALYST_TAGS.get(catalyst, set()):
             text = re.sub(r"\d+(?:\.\d+)?", lambda m: _num(float(m.group(0)) * (1 + cat_q / 100),
@@ -334,6 +344,27 @@ def charm_props(info, mods):
 
 # ---------------------------------------------------------------- whole build
 
+# PoB slots Gear Scout doesn't track. Flasks are left out quietly; anything else that holds an item is
+# reported as skipped so nothing disappears without a word.
+QUIET_SLOTS = re.compile(r"^Flask \d+$")
+
+
+def player_stats(xml_text):
+    """Life / EnergyShield / Mana from PoB's sidebar numbers (PlayerStat), as floats."""
+    try:
+        build = ET.fromstring(xml_text).find("Build")
+    except ET.ParseError:
+        return {}
+    out = {}
+    for ps in (build.findall("PlayerStat") if build is not None else []):
+        if ps.get("stat") in ("Life", "EnergyShield", "Mana"):
+            try:
+                out[ps.get("stat")] = float(ps.get("value"))
+            except (TypeError, ValueError):
+                pass
+    return out
+
+
 def parse_build(xml_text, bases, weapon_slot, offhand_slot):
     """XML -> {'items': {gear scout slot: text}, 'res': {...}, 'act': n, 'info': {...}, 'skipped': [...]}"""
     try:
@@ -343,7 +374,8 @@ def parse_build(xml_text, bases, weapon_slot, offhand_slot):
     build = root.find("Build")
     if build is None:
         raise ImportError_("No build found in that code.")
-    info = {"class": build.get("className", ""), "ascendancy": build.get("ascendClassName", ""),
+    asc = build.get("ascendClassName", "") or ""
+    info = {"class": build.get("className", ""), "ascendancy": "" if asc.lower() == "none" else asc,
             "level": build.get("level", "")}
     stats = {}
     for ps in build.findall("PlayerStat"):
@@ -371,9 +403,16 @@ def parse_build(xml_text, bases, weapon_slot, offhand_slot):
     items_el = root.find("Items")
     if items_el is None:
         raise ImportError_("That build has no items.")
-    raw_by_id = {}
+    raw_by_id, ranges_by_id = {}, {}
     for it in items_el.findall("Item"):
         raw_by_id[it.get("id")] = (it.text or "").strip()
+        rng = {}
+        for mr in it.findall("ModRange"):
+            try:
+                rng[int(mr.get("id"))] = min(1.0, max(0.0, float(mr.get("range"))))
+            except (TypeError, ValueError):
+                pass
+        ranges_by_id[it.get("id")] = rng
     active = items_el.get("activeItemSet", "1")
     sets = items_el.findall("ItemSet")
     iset = next((s for s in sets if s.get("id") == active), sets[0] if sets else items_el)
@@ -385,9 +424,15 @@ def parse_build(xml_text, bases, weapon_slot, offhand_slot):
     out, skipped = {}, []
     for sl in iset.findall("Slot"):
         name, iid = sl.get("name", ""), sl.get("itemId", "0")
-        if name not in slot_map or iid in ("0", None) or iid not in raw_by_id:
+        if iid in ("0", None) or iid not in raw_by_id:
             continue
-        text, base = convert_item(raw_by_id[iid], bases)
+        if name not in slot_map:
+            if not QUIET_SLOTS.match(name):
+                why = ("weapon set that isn't active in PoB" if re.match(r"^Weapon \d (Swap|Set \d)$", name)
+                       else "Gear Scout has no slot for it")
+                skipped.append(f"{name}: not imported ({why})")
+            continue
+        text, base = convert_item(raw_by_id[iid], bases, ranges_by_id.get(iid))
         if text is None:
             skipped.append(f"{name}: {base}")
             continue

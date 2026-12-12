@@ -483,7 +483,9 @@ def attach_gui(root, bar, button, on_close, colors):
     button: the app's button(parent, text, cmd, side=..., padx=...) helper.
     on_close: saves state and destroys the window (called before restarting).
     colors: dict with keys bg, good, gold, head, dim, edge, edge_hi.
-    Every network call runs on a worker thread; results come back through root.after."""
+    Every network call runs on a worker thread; results come back through a queue that only the
+    Tk thread reads (Tk must never be called from another thread)."""
+    import queue
     import threading
     import tkinter as tk
     from tkinter import messagebox
@@ -511,16 +513,27 @@ def attach_gui(root, bar, button, on_close, colors):
             btn.config(bg="#1d1710", fg=colors["gold"], highlightbackground=colors["edge"])
             btn.bind("<Leave>", lambda e: btn.config(highlightbackground=colors["edge"], fg=colors["gold"]))
 
+    results = queue.Queue()
+
+    def poll_results():
+        while True:
+            try:
+                done, res = results.get_nowait()
+            except queue.Empty:
+                break
+            done(res)
+        try:
+            root.after(100, poll_results)
+        except Exception:
+            pass                        # window already closed
+
     def in_thread(work, done):
         def run():
             try:
                 res = work()
             except Exception as e:      # belt and braces: check/apply never raise
                 res = {"status": "error", "ok": False, "message": f"{MSG_UNREACHABLE} ({e})"}
-            try:
-                root.after(0, lambda: done(res))
-            except Exception:
-                pass                    # window already closed
+            results.put((done, res))
         threading.Thread(target=run, daemon=True).start()
 
     def checked(res, silent):
@@ -587,5 +600,6 @@ def attach_gui(root, bar, button, on_close, colors):
             return
         st["busy"] = True
         in_thread(lambda: check(timeout=5), lambda r: checked(r, silent=True))
+    root.after(100, poll_results)
     root.after(1500, startup_check)
     return btn
