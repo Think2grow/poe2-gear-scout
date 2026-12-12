@@ -1350,7 +1350,7 @@ def analyse(item, state):
     """Everything the Crafting tab shows, as [(text, tag)] lines."""
     out = []
     if not item:
-        return [("Copy an item (Ctrl+Alt+C is best) to analyse it.", "dim")]
+        return [("Copy an item (Ctrl+Alt+C is best) to analyze it.", "dim")]
     if (item.get("class") or "").lower() == "charms":
         return charm_view(item)
     if item["slot"] in ("Unusable", "Crossbow") or item["slot"] not in G.SET_SLOTS + ["Ring"]:
@@ -1359,7 +1359,7 @@ def analyse(item, state):
         return [(item["name"], "head"), ("Uniques can't be crafted with these orbs.", "dim")]
     base_name = find_base(item)
     if not base_name:
-        return [(item["name"], "head"), ("I don't recognise this base type.", "bad")]
+        return [(item["name"], "head"), ("I don't recognize this base type.", "bad")]
     reload_prices()
     ilvl = item_level(item)
     rarity = item.get("rarity", "Normal")

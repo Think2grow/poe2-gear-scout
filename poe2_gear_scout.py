@@ -2003,7 +2003,7 @@ def run_gui():
                 craft.init(sys.modules[__name__])
                 res = craft.analyse(it, state)
             except Exception as ex:                      # keep the app alive on odd items
-                res = [(it["name"], "head"), (f"Couldn't analyse this item: {ex}", "bad")]
+                res = [(it["name"], "head"), (f"Couldn't analyze this item: {ex}", "bad")]
             ui_q.put(lambda: craft_done(res))
         threading.Thread(target=work, daemon=True).start()
 

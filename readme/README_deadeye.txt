@@ -66,7 +66,7 @@ Everything is turned into "points" (1 point ~ 1 maximum life):
   below the target, loses movement speed on boots, or loses charm slots.
 - Rings are checked against Ring 1 and Ring 2 separately; it tells you which to replace.
   Ctrl+V on a ring replaces the one that gains the most.
-- The item check shows a full table (damage, life, defences, resistances, attributes)
+- The item check shows a full table (damage, life, defenses, resistances, attributes)
   plus the points breakdown, then every mod that changed.
 - Crossbows: always no. Crit and leech are flagged as useless for this build.
 
@@ -74,7 +74,7 @@ PATH OF BUILDING IMPORT
 Paste your PoB link (pobb.in, poe.ninja, Maxroll, pob.codes, poe2db, pastebin, rentry) or the export
 code from PoB's Import/Export tab into the "PoB link or code" box at the bottom, then press Import.
 It shows what it found (character, number of items, resistances) and asks before replacing anything.
-- Gear: everything equipped in PoB's active item set (weapon, off hand, armour, jewellery, belt,
+- Gear: everything equipped in PoB's active item set (weapon, off hand, armour, jewelry, belt,
   charms) is saved as your equipped gear, with the exact rolls, runes, quality and catalyst quality.
 - Resistances: taken from PoB's sidebar, including any amount over the cap.
 - Act: from PoB's Configuration tab, "Elemental Resistance penalty" (PoB's default is Endgame -60%).
@@ -97,7 +97,7 @@ it shows each mod's tier and whether it's a prefix or suffix). Gear Scout shows:
     - Fresh base: the same simulation on a white base of the same type and item level. If that
       ends better for the money, it says START FRESH.
     - Base check: a stronger base of the same type you could find at this item level
-      (with its level requirement), or a base with the wrong defence for your build.
+      (with its level requirement), or a base with the wrong defense for your build.
     - Item level check: valuable mods whose best tiers this item level can't roll.
   Takes about 1-3 seconds per item while it simulates.
 - every mod on the item and how many points it's worth to you

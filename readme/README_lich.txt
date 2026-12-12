@@ -47,7 +47,7 @@ HOW IT JUDGES (this build)
   buff allies or minions don't count for you either. On the Crafting tab a sceptre base
   says "craft on a focus instead".
 - Bows, crossbows, quivers, quarterstaves, spears, maces: can't be used by this build.
-- Armour and jewellery: life + energy shield + resistances. Resistance counts fully up to
+- Armour and jewelry: life + energy shield + resistances. Resistance counts fully up to
   the target (30% in the campaign, 75% in maps). Never an upgrade if it drops fire, cold
   or lightning below the target, or if boots lose movement speed.
 - Attack stats (flat damage to attacks, attack speed, accuracy), crit and leech are
@@ -63,7 +63,7 @@ PATH OF BUILDING IMPORT
 Paste your PoB link (pobb.in, poe.ninja, Maxroll, pob.codes, poe2db, pastebin, rentry) or the export
 code from PoB's Import/Export tab into the "PoB link or code" box at the bottom, then press Import.
 It shows what it found (character, number of items, resistances) and asks before replacing anything.
-- Gear: everything equipped in PoB's active item set (weapon, off hand, armour, jewellery, belt,
+- Gear: everything equipped in PoB's active item set (weapon, off hand, armour, jewelry, belt,
   charms) is saved as your equipped gear, with the exact rolls, runes, quality and catalyst quality.
 - Resistances: taken from PoB's sidebar, including any amount over the cap.
 - Act: from PoB's Configuration tab, "Elemental Resistance penalty" (PoB's default is Endgame -60%).
@@ -86,7 +86,7 @@ it shows each mod's tier and whether it's a prefix or suffix). Gear Scout shows:
     - Fresh base: the same simulation on a white base of the same type and item level. If that
       ends better for the money, it says START FRESH.
     - Base check: a stronger base of the same type you could find at this item level
-      (with its level requirement), or a base with the wrong defence for your build.
+      (with its level requirement), or a base with the wrong defense for your build.
     - Item level check: valuable mods whose best tiers this item level can't roll.
   Takes about 1-3 seconds per item while it simulates.
 - every mod on the item and how many points it's worth to you
