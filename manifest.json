@@ -4,6 +4,7 @@
   "CHANGELOG.txt",
   "Start_Gear_Scout.bat",
   "base_info.json",
+  "build_picker.py",
   "craft.py",
   "craft_data.json",
   "essence_data.json",

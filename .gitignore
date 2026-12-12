@@ -13,3 +13,4 @@ update_source.local.json
 *.bak
 README.txt
 .claude/
+gear_scout_save.*.json

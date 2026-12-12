@@ -55,6 +55,7 @@ def user_file_hits(paths):
         q = p.replace("\\", "/")
         base = q.rsplit("/", 1)[-1]
         if (base in USER_FILES or base.lower().endswith(".bak")
+                or re.match(r"gear_scout_save\..+\.json$", base, re.I)
                 or any(q.startswith(d) or ("/" + d) in q for d in USER_DIRS)):
             out.append(p)
     return out

@@ -20,15 +20,17 @@ import sys
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 SAVE_FILE = os.path.join(APP_DIR, "gear_scout_save.json")
 
-# Which build this copy scores for. profile.json next to the script: {"build": "deadeye"} or {"build": "lich"}
+# Which build this copy scores for: profile.json next to the script, {"build": "deadeye" | "lich" | "arc"}
+# (build_picker.py). A brand-new install (no profile.json, no save) is asked here, before anything
+# below that depends on the build is set up; an older install without profile.json stays Deadeye.
 def _load_profile():
-    if os.environ.get("GEAR_SCOUT_BUILD"):          # tests score all three builds from one folder
-        return os.environ["GEAR_SCOUT_BUILD"]
-    try:
-        with open(os.path.join(APP_DIR, "profile.json"), encoding="utf-8") as f:
-            return json.load(f).get("build", "deadeye")
-    except Exception:
-        return "deadeye"
+    import build_picker
+    build, needs_picker = build_picker.resolve_build(APP_DIR)
+    if needs_picker and __name__ == "__main__":
+        build = build_picker.first_run(APP_DIR)
+        if not build:                               # picker closed: quit; the next launch asks again
+            sys.exit(0)
+    return build
 
 BUILD = _load_profile()
 APP_VERSION = 10
@@ -2588,6 +2590,31 @@ def run_gui():
                                "head": C_HEAD, "dim": C_DIM, "edge": C_EDGE, "edge_hi": C_EDGE_HI})
         except Exception:
             pass
+
+    def change_build():               # "Change build...": pick, set the save aside if asked, restart
+        import build_picker
+        from tkinter import messagebox
+        res = build_picker.pick(APP_DIR, current=BUILD, parent=root)
+        if not res or res["build"] == BUILD:
+            return
+        state["geometry"] = root.geometry(); state["ui_version"] = UI_VERSION
+        save_state(state)
+        try:
+            build_picker.switch_build(APP_DIR, BUILD, res["build"], set_aside=res["set_aside"])
+        except Exception as e:
+            messagebox.showerror("Gear Scout", f"Couldn't switch builds ({e}). Nothing was changed.", parent=root)
+            return
+        try:
+            build_picker.restart(APP_DIR)
+        except Exception:
+            messagebox.showinfo("Gear Scout", "Build changed. Start Gear Scout again to use it.", parent=root)
+        root.destroy()                # not on_close: that would save this build's gear over the new save
+
+    chg = tk.Label(tabbar, text="Change build\u2026", bg=C_BG, fg=C_DIM, font=F_SMALL, cursor="hand2")
+    chg.pack(side="right", padx=(0, 8))
+    chg.bind("<Button-1>", lambda e: change_build())
+    chg.bind("<Enter>", lambda e: chg.config(fg=C_HEAD, font=F_SMALL + ("underline",)))
+    chg.bind("<Leave>", lambda e: chg.config(fg=C_DIM, font=F_SMALL))
     root.bind("<Configure>", relayout)
     root.update_idletasks(); relayout()
     refresh_all()

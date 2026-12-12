@@ -3,8 +3,10 @@ PoE2 Gear Scout - Arc Sorceress (wand + focus or staff, lightning spells)
 INSTALL (first time only)
 1. Download the zip: https://github.com/Think2grow/poe2-gear-scout/archive/refs/heads/main.zip
 2. Extract it to a folder of your own, e.g. Documents\Gear Scout.
-3. In that folder, create a file named profile.json containing:  {"build": "arc"}
-4. Double-click Start_Gear_Scout.bat.
+3. Double-click Start_Gear_Scout.bat and pick "Arc Sorceress" in the window that opens.
+   Your choice is stored in profile.json. To switch later, click "Change build..." at
+   the top right, next to the version number.
+4. Optional: double-click Create_Desktop_Shortcut.bat for a Gear Scout icon on your desktop.
 
 UPDATES
 The button at the top right says "Update available (x.y.z)" when there is a new version.

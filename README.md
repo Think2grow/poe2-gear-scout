@@ -23,17 +23,14 @@ Supported builds: Lightning Arrow Deadeye, ED Contagion Lich, Arc Sorceress.
 
 1. Install Python 3 for Windows (`winget install Python.Python.3.12`).
 2. Download this repository (green **Code** button, **Download ZIP**) and extract it to a folder.
-3. In that folder, create a file named `profile.json` that picks your build:
-   - `{"build": "lich"}` for ED Contagion Lich
-   - `{"build": "arc"}` for Arc Sorceress
-   - no file for Lightning Arrow Deadeye
-4. Double-click `Start_Gear_Scout.bat`.
+3. Double-click `Start_Gear_Scout.bat` and pick your build (Lightning Arrow Deadeye, ED Contagion Lich or Arc Sorceress) in the window that opens. Your choice is stored in `profile.json`; to switch later, click **Change build...** at the top right of the app.
+4. Optional: double-click `Create_Desktop_Shortcut.bat` to put a Gear Scout icon on your desktop.
 
 Full instructions for each build are in the `readme` folder.
 
 ## Your files
 
-These stay on your PC, are never uploaded, and are never replaced by an update: `profile.json`, `gear_scout_save.json`, `prices.json`, `prices_live_cache.json` and the `icons` folder.
+These stay on your PC, are never uploaded, and are never replaced by an update: `profile.json`, `gear_scout_save.json` (and `gear_scout_save.<build>.json`, gear set aside when you change builds), `prices.json`, `prices_live_cache.json` and the `icons` folder.
 
 ## Credits and data
 
