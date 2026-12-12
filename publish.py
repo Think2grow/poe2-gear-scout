@@ -118,6 +118,24 @@ def git(*args, check=True):
     return r.stdout
 
 
+def export_ignored(paths):
+    """Files marked export-ignore in .gitattributes: not in GitHub's zip, so they must not be in the manifest
+    (the updater refuses a download that lacks a manifest file)."""
+    if not paths:
+        return set()
+    out = git("check-attr", "export-ignore", "--", *paths)
+    return {line.split(": ")[0] for line in out.splitlines() if line.endswith(": set")}
+
+
+def manifest_missing_from_archive():
+    """Build the same zip GitHub serves (git archive honours export-ignore) and list manifest files it lacks."""
+    import io, zipfile
+    data = subprocess.run(["git", "archive", "--format=zip", "HEAD"], cwd=HERE, capture_output=True).stdout
+    names = set(zipfile.ZipFile(io.BytesIO(data)).namelist())
+    files = json.loads(git("show", "HEAD:manifest.json"))["files"]
+    return [f for f in files if f not in names]
+
+
 def bump(ver, part):
     nums = [int(x) for x in ver.strip().split(".")]
     nums += [0] * (3 - len(nums))
@@ -186,7 +204,9 @@ def main():
     if bad:
         sys.exit(f"Not publishing: the changelog line contains {bad[0][2]}.")
 
-    manifest = sorted(set(f for f in tracked if f not in OWNER_ONLY and not f.startswith(OWNER_ONLY_DIRS)) | {"version.txt", "CHANGELOG.txt", "manifest.json"})
+    ignored = export_ignored(tracked)       # GitHub leaves these out of the download zip
+    manifest = sorted(set(f for f in tracked if f not in OWNER_ONLY and not f.startswith(OWNER_ONLY_DIRS)
+                          and f not in ignored) | {"version.txt", "CHANGELOG.txt", "manifest.json"})
     print(f"Version {old} -> {new} on branch {branch}")
     print(f"Changelog: {line}")
     print(f"Files shipped to players ({len(manifest)}): {', '.join(manifest)}")
@@ -223,6 +243,10 @@ def main():
     if branch != "main":
         sys.exit(f"Committed on branch {branch}, not pushed: players only update from main.")
     refuse_if_unsafe("before push")
+    missing = manifest_missing_from_archive()
+    if missing:
+        sys.exit("Not pushed: these manifest files would be missing from the download, so every player's "
+                 f"update would be refused: {', '.join(missing)}")
     r = subprocess.run(["git", "push", "origin", branch], cwd=HERE)
     if r.returncode != 0:
         sys.exit("Push failed. The release is committed locally; fix the problem and run  git push")
