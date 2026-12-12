@@ -29,6 +29,9 @@ with Ctrl+V also triggers it. The button does the same thing.
 
 WHILE PLAYING
 - Hover any item, Ctrl+C: the window says UPGRADE, SIDEGRADE or NOT AN UPGRADE and why.
+- Rings: a copied ring is compared with Ring 1 and Ring 2 separately (each with its own
+  table and mod changes). The top line says which ring to replace, or to keep both, and
+  Ctrl+V replaces that ring. Recent checks say which ring each one beats and by how much.
 - Equip something new: Ctrl+C it, then Ctrl+V. Totals update by themselves.
 - Finish an act: click "Act done" (applies the -10% elemental resistance penalty).
 - "Clear all" wipes saved gear, recent checks and resistance numbers (asks first).
