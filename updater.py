@@ -494,12 +494,16 @@ def attach_gui(root, bar, button, on_close, colors):
         pass
 
     st = {"check": None, "busy": False}
-    btn = button(bar, "Check for updates", lambda: on_click(), side="right", padx=(3, 0))
+    glyph = (getattr(root, "_art", {}) or {}).get("glyphs", {}).get("update")
+    try:
+        btn = button(bar, " Check for updates", lambda: on_click(), side="right", padx=(3, 0), img=glyph)
+    except TypeError:                      # older app without image support
+        btn = button(bar, "Check for updates", lambda: on_click(), side="right", padx=(3, 0))
     tk.Label(bar, text=f"v{local_version()}", bg=colors["bg"], fg=colors["dim"],
              font=btn.cget("font")).pack(side="right", padx=(6, 3))
 
     def style(text, highlight=False):
-        btn.config(text=text)
+        btn.config(text=(" " if glyph else "") + text.lstrip())
         if highlight:
             btn.config(bg="#1c2a14", fg=colors["good"], highlightbackground=colors["good"])
             btn.bind("<Leave>", lambda e: btn.config(highlightbackground=colors["good"], fg=colors["good"]))

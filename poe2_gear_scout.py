@@ -1362,7 +1362,29 @@ def run_gui():
     import queue, threading
 
     state = load_state()
+    try:                                  # own taskbar icon instead of pythonw's
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PoE2GearScout")
+    except Exception:
+        pass
     root = tk.Tk()
+    ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+
+    def _img(name):
+        try:
+            return tk.PhotoImage(file=os.path.join(ASSETS, name))
+        except Exception:
+            return None
+    try:
+        root.iconbitmap(default=os.path.join(ASSETS, "app.ico"))
+    except Exception:
+        pass
+    _icons = [i for i in (_img("app_icon_16.png"), _img("app_icon_32.png"), _img("app_icon_48.png"),
+                          _img("app_icon.png")) if i]
+    if _icons:
+        root.iconphoto(True, *_icons)
+    G = {k: _img(f"glyphs/{k}.png") for k in ("upgrade", "sidegrade", "downgrade", "gear", "craft", "update")}
+    root._art = {"icons": _icons, "glyphs": G}       # keep references alive
     try:
         import updater
     except Exception:
@@ -1392,8 +1414,8 @@ def run_gui():
             tk.Frame(inner, bg=C_EDGE, height=1).pack(fill="x", padx=8, pady=(4, 0))
         return outer, inner
 
-    def button(parent, text, cmd, side="left", padx=3):
-        b = tk.Label(parent, text=text, bg="#1d1710", fg=C_GOLD, font=F_SMALL, padx=10, pady=4,
+    def button(parent, text, cmd, side="left", padx=3, img=None):
+        b = tk.Label(parent, text=text, image=img or "", compound="left" if img else "none", bg="#1d1710", fg=C_GOLD, font=F_SMALL, padx=10, pady=4,
                      highlightthickness=1, highlightbackground=C_EDGE, cursor="hand2")
         b.bind("<Button-1>", lambda e: cmd())
         b.bind("<Enter>", lambda e: b.config(highlightbackground=C_EDGE_HI, fg=C_HEAD))
@@ -1422,6 +1444,10 @@ def run_gui():
 
     # ---------- top bar: resistances
     top = tk.Frame(root, bg=C_BG); top.pack(fill="x", padx=10, pady=(10, 6))
+    logo_img = _img("logo@2x.png" if root.winfo_fpixels("1i") > 140 else "logo.png")
+    root._art["logo"] = logo_img
+    if logo_img:
+        tk.Label(top, image=logo_img, bg=C_BG).pack(side="left", padx=(0, 14))
     where_lbl = None
     badges = {}
     for e in ELEMENTS:
@@ -1503,8 +1529,8 @@ def run_gui():
             bottom.pack(side="bottom", fill="x", padx=10, pady=(4, 10))
             main.pack(fill="both", expand=True, padx=10)
 
-    tab_btns = {"gear": button(tabbar, "Gear", lambda: switch("gear")),
-                "craft": button(tabbar, "Crafting", lambda: switch("craft"))}
+    tab_btns = {"gear": button(tabbar, " Gear", lambda: switch("gear"), img=G["gear"]),
+                "craft": button(tabbar, " Crafting", lambda: switch("craft"), img=G["craft"])}
     for b in tab_btns.values():
         b.unbind("<Leave>")
     switch("gear")
@@ -1610,6 +1636,9 @@ def run_gui():
                 continue
             if i == 0 and tag in ("good", "mid", "bad"):
                 head, _, detail = l.partition("  ")
+                glyph = G.get({"good": "upgrade", "mid": "sidegrade", "bad": "downgrade"}[tag])
+                if glyph:
+                    body.image_create("end", image=glyph, padx=4)
                 body.insert("end", head + "\n", (tag, "big"))
                 if detail.strip():
                     body.insert("end", detail.strip() + "\n", (tag,))
