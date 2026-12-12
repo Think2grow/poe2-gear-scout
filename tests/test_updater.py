@@ -118,6 +118,9 @@ class UpdaterTests(unittest.TestCase):
             d = os.path.join(self.app, *rel.split("/"))
             os.makedirs(os.path.dirname(d), exist_ok=True)
             shutil.copyfile(os.path.join(REPO, *rel.split("/")), d)
+        # The test install is always 1.0.0, whatever the repo's current version is.
+        with open(os.path.join(self.app, "version.txt"), "w") as f:
+            f.write("1.0.0\n")
         # Per-user files.
         self.user = {
             "profile.json": b'{"build": "lich"}',
