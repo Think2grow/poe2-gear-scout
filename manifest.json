@@ -3,6 +3,7 @@
  "files": [
   "CHANGELOG.txt",
   "Start_Gear_Scout.bat",
+  "THIRD_PARTY_NOTICES.txt",
   "base_info.json",
   "craft.py",
   "craft_data.json",
@@ -15,6 +16,7 @@
   "readme/README_arc.txt",
   "readme/README_deadeye.txt",
   "readme/README_lich.txt",
+  "trade.py",
   "update_source.json",
   "updater.py",
   "version.txt"

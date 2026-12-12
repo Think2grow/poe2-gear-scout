@@ -1967,7 +1967,11 @@ def run_gui():
     tk.Label(craft_frame, text="Hover an item in game and press Ctrl+Alt+C (advanced copy shows tiers and "
              "prefix/suffix). Craft, copy again, and the odds update.", bg=C_BG, fg=C_DIM, font=F_SMALL,
              justify="left", wraplength=900).pack(anchor="w", pady=(6, 10))
-    craft_state = {"busy": False, "pending": None}
+    craft_trade = tk.Frame(craft_frame, bg=C_BG)
+    craft_trade.pack(fill="x", pady=(0, 6))
+    craft_trade_lbl = tk.Label(craft_trade, bg=C_BG, fg=C_DIM, font=F_SMALL, justify="left", anchor="w",
+                               wraplength=700)
+    craft_state = {"busy": False, "pending": None, "item": None, "hint": None}
     ui_q = queue.Queue()            # worker threads put callables here; only the Tk thread runs them
 
     def poll_ui():
@@ -1995,6 +1999,7 @@ def run_gui():
         if craft_state["busy"]:
             craft_state["pending"] = it; return
         craft_state["busy"] = True
+        craft_state["item"] = it
         craft_show([(it["name"], "head"), ("Working out the odds...", "dim")])
 
         def work():
@@ -2010,6 +2015,7 @@ def run_gui():
     def craft_done(res):
         craft_show(res)
         craft_state["busy"] = False
+        craft_base_offer(res)
         if craft_state["pending"]:
             nxt, craft_state["pending"] = craft_state["pending"], None
             craft_run(nxt)
@@ -2044,7 +2050,7 @@ def run_gui():
     DW, DH = int(10 * CELL + 24), int(8.6 * CELL + 20)
     doll = tk.Canvas(dp, width=DW, height=DH, bg=C_PANEL, highlightthickness=0)
     doll.pack(padx=8, pady=8)
-    legend = tk.Label(dp, text="Green frame = a better item is in your recent checks.\nHover to inspect, click to compare, right-click to unequip.",
+    legend = tk.Label(dp, text="Green frame = a better item is in your recent checks.\nHover to inspect, click to compare, right-click to find an upgrade on trade or unequip.",
                       bg=C_PANEL, fg=C_DIM, font=F_SMALL, justify="left")
     legend.pack(anchor="w", padx=10, pady=(0, 6))
     saved_lbl = tk.Label(dp, bg=C_PANEL, fg=C_DIM, font=F_SMALL, justify="left", wraplength=DW)
@@ -2052,6 +2058,9 @@ def run_gui():
 
     vp_outer, vp = panel(main, "Item check")
     body = text_widget(vp, height=8, width=30); body.pack(fill="both", expand=True, padx=8, pady=8)
+    trade_row = tk.Frame(vp, bg=C_PANEL)
+    trade_row.pack(side="bottom", fill="x", padx=8, pady=(0, 8), before=body)
+    trade_lbl = tk.Label(trade_row, bg=C_PANEL, fg=C_DIM, font=F_SMALL, justify="left", anchor="w", wraplength=420)
 
     hp_outer, hp = panel(main, "Best set & recent checks")
 
@@ -2339,7 +2348,20 @@ def run_gui():
 
     def on_doll_right_click(e):
         slot = slot_at(e.x, e.y)
-        if not slot or not state["equipped"].get(slot):
+        if not slot:
+            return
+        hide_tip()
+        menu = tk.Menu(root, tearoff=0, bg=C_PANEL, fg=C_TEXT, activebackground="#2a2116",
+                       activeforeground=C_HEAD, font=F_SMALL)
+        if not slot.startswith("Charm"):
+            menu.add_command(label=f"Find upgrade for {slot} on trade", command=lambda: trade_find("slot", slot))
+        if state["equipped"].get(slot):
+            menu.add_command(label="Unequip", command=lambda: unequip(slot))
+        if menu.index("end") is not None:
+            menu.tk_popup(e.x_root, e.y_root)
+
+    def unequip(slot):
+        if not state["equipped"].get(slot):
             return
         it = parse_item(state["equipped"].pop(slot))
         last["item"] = it
@@ -2350,6 +2372,87 @@ def run_gui():
 
     def refresh_all():
         refresh_status(); refresh_side(); draw_doll()
+
+    # ---------- trade site search (trade.py; network on a worker thread, results via ui_q)
+    trade_state = {"busy": False}
+
+    def trade_msg(text, tag="dim"):
+        fg = {"good": C_GOOD, "mid": C_MID, "bad": C_BAD}.get(tag, C_DIM)
+        for lbl in (trade_lbl, craft_trade_lbl):
+            lbl.config(text=text, fg=fg)
+            if not lbl.winfo_ismapped():
+                lbl.pack(side="left", fill="x", expand=True, padx=(8, 0))
+
+    def trade_find(kind, arg, ilvl=None):
+        import trade
+        if trade_state["busy"]:
+            trade_msg("Already searching the trade site...", "mid"); return
+        wait = trade.wait_needed()
+        if wait > 0:
+            trade_msg(str(trade.RateLimited(wait)), "mid"); return
+        trade_state["busy"] = True
+        trade_msg("Working out what to search for...")
+        snap = json.loads(json.dumps(state))          # the worker reads a copy, never the live state
+
+        def work():
+            try:
+                import craft
+                craft.init(sys.modules[__name__])
+                if kind == "base":
+                    res = trade.find_base(sys.modules[__name__], craft, arg, ilvl, APP_DIR)
+                else:
+                    res = trade.find_upgrade(sys.modules[__name__], craft, snap, arg, APP_DIR)
+            except Exception as ex:                   # keep the app alive whatever happens
+                res = {"error": f"Trade search failed: {ex}"}
+            ui_q.put(lambda: trade_done(res))
+        threading.Thread(target=work, daemon=True).start()
+
+    def trade_done(res):
+        import webbrowser
+        trade_state["busy"] = False
+        if res.get("error"):
+            trade_msg(((res["preview"] + "\n") if res.get("preview") else "") + res["error"],
+                      "mid" if res.get("limited") else "bad")
+            return
+        r = res["result"]
+        found = f"{r['total']} listing{'s' if r['total'] != 1 else ''} found" if r["total"] else "Nothing listed right now"
+        extra = ("\n" + res["note"]) if res.get("note") else ""
+        trade_msg(f"{res['preview']}\n{found}; opening the trade site in your browser.{extra}",
+                  "good" if r["total"] else "mid")
+        try:
+            webbrowser.open(r["url"])
+        except Exception:
+            trade_msg(f"{res['preview']}\nOpen this link: {r['url']}", "mid")
+
+    def trade_item_check():
+        it = last.get("item")
+        if not it:
+            trade_msg("Check an item first (Ctrl+C in game), or right-click a slot on the gear doll.", "mid"); return
+        if not is_build_gear(it):
+            trade_msg(f"Not gear this build uses: {not_gear_reason(it['class'])}", "mid"); return
+        if it["slot"] == "Charm":
+            trade_msg("Charms aren't searched on trade; Gear Scout's points don't cover charm mods.", "mid"); return
+        trade_find("slot", it["slot"])
+
+    def craft_base_offer(res):
+        import trade
+        import craft
+        hint = trade.base_hint(res, craft_state.get("item") or {}, craft, BUILD)
+        craft_state["hint"] = hint
+        if hint:
+            craft_trade_btn.config(text=f"Find a base on trade: {hint[0]}, item level {hint[1]}+")
+            if craft_trade_lbl.winfo_ismapped():
+                craft_trade_btn.pack(side="left", before=craft_trade_lbl)
+            else:
+                craft_trade_btn.pack(side="left")
+        else:
+            craft_trade_btn.pack_forget()
+
+    trade_btn = button(trade_row, "Find upgrade on trade", trade_item_check, padx=0)
+    craft_trade_btn = button(craft_trade, "Find a base on trade",
+                             lambda: craft_state["hint"] and trade_find("base", craft_state["hint"][0], craft_state["hint"][1]),
+                             padx=0)
+    craft_trade_btn.pack_forget()
 
     # ---------- actions
     def on_side_click(event):
