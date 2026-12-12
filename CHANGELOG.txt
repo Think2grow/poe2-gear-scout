@@ -1,12 +1,13 @@
-- Find upgrade on trade: a button under Item check and a right-click menu on every gear slot search the
-  official trade site for an upgrade to that slot and open the results in your browser. The search uses the
-  stats worth the most to your build, with minimums set so that a match beats what you wear; it keeps
-  resistances you'd fall short of and (Deadeye boots) your movement speed. Cheapest first, wearable at your level.
-- Crafting tab: "Find a base on trade" when the advice is to start fresh or a better base exists.
-- Right-clicking a slot on the gear picture now opens a small menu (find upgrade on trade, unequip).
-- Trade searches carry nothing about you (no login, no cookies), wait at least 5 seconds between searches
-  and follow the trade site's rate limits. The trade stat list is cached in trade_stats_cache.json (weekly).
-- Trade search method from Exiled Exchange 2 (MIT); see THIRD_PARTY_NOTICES.txt.
-
 1.0.0 - 2026-12-12
-- First shared release with the Update button.
+- First shared release. One app for all three builds, with an Update button.
+- Pick your build on first launch; "Change build..." keeps each build's gear separate.
+- Rings are compared against Ring 1 and Ring 2 separately, and it says which one to replace.
+- Lich and Arc: the off hand is a focus; sceptres are flagged as a stopgap.
+- Better scoring for every build: Lich energy shield and damage over time, Arc elemental damage and crit,
+  Deadeye bow damage, extra arrows, penetration, accuracy and Mark. Minion, ally and enemy lines no longer
+  count as your stats. Gear your build can't use is no longer called an upgrade.
+- Find upgrade on trade: searches the official trade site for an upgrade to a slot and opens it in your browser.
+- Crafting tab uses live prices from poe.ninja and now counts implicits, runes and quality correctly.
+- Ctrl+V only saves an item when the game is in front, with an Undo link.
+- Safer saving: a crash or a typo in prices.json no longer wipes your data.
+- New app icon, logo and desktop shortcut (Create_Desktop_Shortcut.bat).
