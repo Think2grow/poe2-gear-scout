@@ -5,3 +5,4 @@ prices.json
 profile.json
 icons/
 .update_tmp/
+.claude/
