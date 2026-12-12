@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+gear_scout_save.json
+prices.json
+profile.json
+icons/
+.update_tmp/
