@@ -184,7 +184,9 @@ class UpdaterTests(unittest.TestCase):
         src = self._saved[2](REPO)
         self.assertIsNotNone(src)
         updater.ALLOWED_SCHEMES, updater.ALLOWED_HOSTS = self._saved[0], self._saved[1]
-        for u in src.values():
+        for k, u in src.items():
+            if k == "repo":
+                continue
             self.assertTrue(updater.url_allowed(u), u)
             self.assertIn("/main", u)
 

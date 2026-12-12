@@ -115,7 +115,27 @@ def load_source(app_dir=APP_DIR):
         return None
     raw = f"https://raw.githubusercontent.com/{repo}/{BRANCH}"
     return {"version_url": raw + "/version.txt", "changelog_url": raw + "/CHANGELOG.txt",
-            "zip_url": f"https://codeload.github.com/{repo}/zip/refs/heads/{BRANCH}"}
+            "zip_url": f"https://codeload.github.com/{repo}/zip/refs/heads/{BRANCH}",
+            "sha_url": f"https://api.github.com/repos/{repo}/commits/{BRANCH}", "repo": repo}
+
+
+def pin_source(src, timeout):
+    """Pin the URLs to main's current commit. raw.githubusercontent.com caches a branch for ~5 minutes,
+    so a fresh release could look missing, or the zip could be older than version.txt. Commit URLs
+    never change, so they are never stale. Falls back to the branch URLs if the API can't be reached
+    (e.g. its 60-requests-an-hour limit)."""
+    if not src or not src.get("sha_url") or src.get("sha"):
+        return src
+    try:
+        sha = _fetch(src["sha_url"], timeout, accept="application/vnd.github.sha").decode("ascii", "replace").strip()
+    except Exception:
+        return src
+    if len(sha) != 40 or not all(c in "0123456789abcdef" for c in sha):
+        return src
+    repo = src["repo"]
+    raw = f"https://raw.githubusercontent.com/{repo}/{sha}"
+    return dict(src, sha=sha, version_url=raw + "/version.txt", changelog_url=raw + "/CHANGELOG.txt",
+                zip_url=f"https://codeload.github.com/{repo}/zip/{sha}")
 
 
 def url_allowed(url):
@@ -134,12 +154,15 @@ class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _fetch(url, timeout, limit=MAX_TEXT_BYTES):
+def _fetch(url, timeout, limit=MAX_TEXT_BYTES, accept=None):
     """GET url (HTTPS, allowed hosts only, redirects checked), at most `limit` bytes."""
     if not url_allowed(url):
         raise UpdateError(f"Refused an unexpected update address ({url}).")
     url += ("&" if "?" in url else "?") + f"t={int(time.time())}"   # dodge stale CDN copies
-    req = urllib.request.Request(url, headers={"User-Agent": "PoE2-Gear-Scout-Updater"})
+    headers = {"User-Agent": "PoE2-Gear-Scout-Updater"}
+    if accept:
+        headers["Accept"] = accept
+    req = urllib.request.Request(url, headers=headers)
     opener = urllib.request.build_opener(_GuardedRedirect())
     with opener.open(req, timeout=timeout) as r:
         if not url_allowed(r.geturl()):
@@ -190,7 +213,7 @@ def check(app_dir=APP_DIR, timeout=TIMEOUT):
     """
     local = local_version(app_dir)
     res = {"status": "error", "local": local, "remote": None, "changelog": "", "message": ""}
-    src = load_source(app_dir)
+    src = pin_source(load_source(app_dir), timeout)
     if not src:
         res.update(status="unconfigured", message=MSG_UNCONFIGURED)
         return res
@@ -435,7 +458,7 @@ def apply_update(app_dir=APP_DIR, timeout=ZIP_TIMEOUT):
     """Downloads, checks and installs the update. Never raises.
     Returns {"ok": bool, "message": str, "version": new version or None}."""
     local = local_version(app_dir)
-    src = load_source(app_dir)
+    src = pin_source(load_source(app_dir), timeout)
     if not src:
         return {"ok": False, "message": MSG_UNCONFIGURED, "version": None}
     work = os.path.join(app_dir, TMP_DIR_NAME)
