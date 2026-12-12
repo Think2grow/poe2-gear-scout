@@ -10,6 +10,7 @@ It is a fan-made tool. It is not affiliated with or endorsed by Grinding Gear Ga
 - **Crafting advisor.** Press Ctrl+Alt+C on an item and it ranks every next craft (orbs, omens, essences, alloys, abyssal bones, fluxes, catalysts) by the points it is likely to gain against its cost. It also says whether the item is worth crafting at all, or whether you should start over on a fresh base.
 - **Find upgrade on trade.** Press "Find upgrade on trade" under Item check, or right-click a slot on the gear picture, and Gear Scout searches the official trade site for that slot and opens the results in your browser. It searches for the stats worth the most to your build (scored the same way as the gear check), with minimums set so that a listing that matches beats what you wear, keeps the resistances you would fall short of without the worn item, and (Deadeye boots) keeps your movement speed. Cheapest first, items you can wear at your level. On the Crafting tab, when the advice is to start fresh or a better base exists, "Find a base on trade" looks for a white or magic one.
 - **Path of Building import.** Paste a PoB link or code and it loads your equipped gear, resistances and act.
+- **Mordecai, the build guide.** A chat tab that guides your build one step at a time. Tell it what you play, paste a guide from the web, paste an item, or ask what to take next on the passive tree. It checks the PoE2 1.0 passive tree, gems and uniques (a local data pack built from Path of Building), your saved gear and your Path of Building import before it answers, and searches the web (official patch notes first) for anything newer. It runs on Claude (Anthropic) with your own key; see "Mordecai" below.
 - **Updates.** Press the Update button in the app to get the latest version. Your own files are never touched.
 
 Supported builds: Lightning Arrow Deadeye, ED Contagion Lich, Arc Sorceress.
@@ -18,6 +19,7 @@ Supported builds: Lightning Arrow Deadeye, ED Contagion Lich, Arc Sorceress.
 
 - It never presses keys, clicks or reads game memory. It only reads text you copy to the clipboard, which the game itself puts there.
 - It does not send your gear, saves or prices anywhere. The only network requests are: the update check (this repository on GitHub), item pictures, Path of Building links you paste in yourself, currency prices from poe.ninja (plus the trade league list from pathofexile.com) for the Crafting tab, and, only when you press a trade button, the trade site's stat list (downloaded once a week) and one search on www.pathofexile.com. Those requests carry nothing about you: no login, no cookies, no account or character name, only the search itself (item type, stats and level). Gear Scout waits between searches and follows the trade site's rate limits; if it is limiting, the app says how many seconds to wait.
+- Mordecai is the one exception, and only when you use it: it sends your chat, plus your build, act, resistances, a summary of your saved gear, your Path of Building tree and skills, and any item you paste, to Anthropic's API (api.anthropic.com) using your own key. Nothing else. If you never connect a key, nothing is sent.
 - It does not collect any personal data.
 
 ## Install
@@ -29,14 +31,23 @@ Supported builds: Lightning Arrow Deadeye, ED Contagion Lich, Arc Sorceress.
 
 Full instructions for each build are in the `readme` folder.
 
+## Mordecai
+
+Mordecai needs an Anthropic key. Each player gets their own from the owner (keys start with `sk-ant-`), each with a monthly spending limit. Open the Mordecai tab, paste the key, press **Test**, then **Save**. The key is stored only in `mordecai_key.json` in the Gear Scout folder, is never shown again after saving, and **Disconnect** deletes it.
+
+- Model: Claude Opus 5.5 by default, set in `mordecai_settings.json` (`"model"`; `claude-sonnet-5-5` costs about half). If Claude declines a question, Anthropic retries it on another Claude model (server-side fallback), so you still get an answer.
+- Cost: a typical question costs a few cents (more when it searches the web or reads a long guide). The status line shows the running cost of the conversation.
+- Game data: `mordecai_data/` (passive tree, gems, uniques for PoE2 1.0), generated from Path of Building PoE2 (MIT License, see `THIRD_PARTY_NOTICES.txt`). The tab shows which version it uses. When PoE2 patches, the owner rebuilds it with one command (`py -3 tools/build_mordecai_data.py`) and players get it through the Update button.
+
 ## Your files
 
-These stay on your PC, are never uploaded, and are never replaced by an update: `profile.json`, `gear_scout_save.json` (and `gear_scout_save.<build>.json`, gear set aside when you change builds), `prices.json`, `prices_live_cache.json`, `trade_stats_cache.json` and the `icons` folder.
+These stay on your PC, are never uploaded, and are never replaced by an update: `profile.json`, `gear_scout_save.json` (and `gear_scout_save.<build>.json`, gear set aside when you change builds), `prices.json`, `prices_live_cache.json`, `trade_stats_cache.json`, `mordecai_key.json`, `mordecai_settings.json`, `mordecai_session.json` and the `icons` folder.
 
 ## Credits and data
 
 - Modifier weights: Krakenbul (Prohibited Library), PoE2 0.4 weight sheet, used under CC BY-NC-SA 3.0 (non-commercial, credit required, share-alike). The derived weights in `craft_data.json` are shared under the same terms.
 - Essence data and PoB share-site formats: Path of Building Community (PathOfBuilding-PoE2).
+- Mordecai's passive tree, gem and unique data: Path of Building Community (PathOfBuilding-PoE2, MIT License, copyright (c) 2016 David Gowor). See `THIRD_PARTY_NOTICES.txt`.
 - Mod pool and base types: repoe-fork/poe2 (Path of Exile 2 game data).
 - Trade search method: Exiled Exchange 2 (Kvan7/Exiled-Exchange-2, MIT License, copyright (c) 2020 Alexander Drozdov). See `THIRD_PARTY_NOTICES.txt`.
 - Path of Exile 2 and its item names and art are the property of Grinding Gear Games.

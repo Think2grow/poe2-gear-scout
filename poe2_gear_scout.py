@@ -745,7 +745,12 @@ def apply_pob_import(state, build, link):
         asc = ""
     state["pob"] = {"link": link, "imported": time.strftime("%Y-%m-%d %H:%M"),
                     "ascendancy": asc or info.get("class", ""), "level": info.get("level", ""),
+                    "class": info.get("class", ""),
                     "stats": {k: info[k] for k in ("Life", "EnergyShield", "Mana") if k in info}}
+    if info.get("tree"):                      # allocated passives, for Mordecai
+        state["pob"]["tree"] = info["tree"]
+    if info.get("skills"):
+        state["pob"]["skills"] = info["skills"]
     set_char(state)
     return saved, skipped
 
@@ -1877,7 +1882,8 @@ def run_gui():
                           _img("app_icon.png")) if i]
     if _icons:
         root.iconphoto(True, *_icons)
-    G = {k: _img(f"glyphs/{k}.png") for k in ("upgrade", "sidegrade", "downgrade", "gear", "craft", "update")}
+    G = {k: _img(f"glyphs/{k}.png") for k in ("upgrade", "sidegrade", "downgrade", "gear", "craft", "update",
+                                              "mordecai")}
     root._art = {"icons": _icons, "glyphs": G}       # keep references alive
     try:
         import updater
@@ -2022,6 +2028,21 @@ def run_gui():
             nxt, craft_state["pending"] = craft_state["pending"], None
             craft_run(nxt)
 
+    # ---------- Mordecai tab (mordecai_ui.py: the chat; mordecai.py: the API and its tools)
+    try:
+        import mordecai_ui
+        mordecai_tab = mordecai_ui.build(root, {
+            "tk": tk, "root": root, "gear": sys.modules[__name__], "state": state, "ui_q": ui_q,
+            "app_dir": APP_DIR, "panel": panel, "button": button, "text_widget": text_widget,
+            "get_last_item": lambda: last.get("item"),
+            "fonts": {"title": F_TITLE, "head": F_HEAD, "body": F_BODY, "small": F_SMALL, "num": F_NUM},
+            "colors": {"bg": C_BG, "panel": C_PANEL, "inset": C_INSET, "edge": C_EDGE, "edge_hi": C_EDGE_HI,
+                       "gold": C_GOLD, "text": C_TEXT, "dim": C_DIM, "good": C_GOOD, "mid": C_MID, "bad": C_BAD,
+                       "head": C_HEAD}})
+    except Exception as ex:                   # the rest of the app keeps working without it
+        mordecai_tab = None
+        print(f"Mordecai tab unavailable: {ex}", file=sys.stderr)
+
     craft_show([("Crafting advisor", "head"),
                 ("Copy an item with Ctrl+Alt+C to see what to craft next, the odds of it helping "
                  "or hurting, and when to stop.", None)])
@@ -2032,11 +2053,17 @@ def run_gui():
             on = name == to
             b.config(bg="#2a2116" if on else "#1d1710", fg=C_HEAD if on else C_GOLD,
                      highlightbackground=C_EDGE_HI if on else C_EDGE)
+        if mordecai_tab:
+            mordecai_tab.frame.pack_forget()
         if to == "craft":
             main.pack_forget(); bottom.pack_forget()
             craft_frame.pack(fill="both", expand=True, padx=10, pady=(0, 10))
             if last.get("item"):
                 craft_run(last["item"])
+        elif to == "mordecai" and mordecai_tab:
+            main.pack_forget(); bottom.pack_forget(); craft_frame.pack_forget()
+            mordecai_tab.frame.pack(fill="both", expand=True, padx=10, pady=(0, 0))
+            mordecai_tab.show()
         else:
             craft_frame.pack_forget()
             bottom.pack(side="bottom", fill="x", padx=10, pady=(4, 10))
@@ -2044,6 +2071,15 @@ def run_gui():
 
     tab_btns = {"gear": button(tabbar, " Gear", lambda: switch("gear"), img=G["gear"]),
                 "craft": button(tabbar, " Crafting", lambda: switch("craft"), img=G["craft"])}
+    if mordecai_tab:
+        tab_btns["mordecai"] = button(tabbar, " Mordecai", lambda: switch("mordecai"), img=G["mordecai"])
+
+        def ask_mordecai(item_text, question=None):     # other parts of the app hand Mordecai a question
+            switch("mordecai")
+            mordecai_tab.ask_about(item_text, question)
+        this = sys.modules[__name__]
+        if hasattr(this, "MORDECAI_HOOK"):
+            this.MORDECAI_HOOK = ask_mordecai
     for b in tab_btns.values():
         b.unbind("<Leave>")
     switch("gear")
@@ -2657,6 +2693,13 @@ def run_gui():
             if it and tab["now"] == "craft":
                 last["item"] = it
                 craft_run(it)
+            elif it and tab["now"] == "mordecai":
+                last["item"] = it                          # Mordecai asks about it when told to
+                if is_build_gear(it):                      # still listed in Recent checks
+                    history_add(state, it["raw"]); save_state(state)
+                    refresh_side(); draw_doll()
+                if mordecai_tab:
+                    mordecai_tab.item_copied(it)
             elif it and not is_build_gear(it):
                 last["item"] = it
                 show(evaluate(it, state), it)              # "Not gear this build uses": not saved

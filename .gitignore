@@ -16,3 +16,8 @@ update_source.local.json
 README.txt
 .claude/
 gear_scout_save.*.json
+mordecai_key.json
+mordecai_settings.json
+mordecai_session.json
+mordecai_*.json.tmp
+mordecai_data/*.tmp

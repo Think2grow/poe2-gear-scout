@@ -365,6 +365,61 @@ def player_stats(xml_text):
     return out
 
 
+def passive_tree(root):
+    """The active passive tree spec: {'version': '1_0', 'nodes': [ids], 'title': ...} or None."""
+    tree = root.find("Tree")
+    if tree is None:
+        return None
+    specs = tree.findall("Spec")
+    if not specs:
+        return None
+    try:
+        spec = specs[int(tree.get("activeSpec", "1")) - 1]
+    except (ValueError, IndexError):
+        spec = specs[0]
+    nodes = [int(x) for x in re.findall(r"\d+", spec.get("nodes", ""))]
+    if not nodes:
+        return None
+    out = {"version": spec.get("treeVersion", ""), "nodes": nodes}
+    if spec.get("title"):
+        out["title"] = spec.get("title")[:60]
+    return out
+
+
+def skill_groups(root, limit=16):
+    """Socketed skills from the active skill set: [{'gems': [names], 'slot': ..., 'main': bool}]."""
+    skills = root.find("Skills")
+    if skills is None:
+        return []
+    sets = skills.findall("SkillSet")
+    holder = skills
+    if sets:
+        active = skills.get("activeSkillSet", "1")
+        holder = next((s for s in sets if s.get("id") == active), sets[0])
+    out = []
+    for sk in holder.findall("Skill"):
+        if sk.get("enabled", "true") == "false":
+            continue
+        gems = []
+        for g in sk.findall("Gem"):
+            if g.get("enabled", "true") == "false":
+                continue
+            name = g.get("nameSpec") or g.get("skillId") or ""
+            if name:
+                lvl = g.get("level")
+                gems.append(f"{name} ({lvl})" if lvl else name)
+        if gems:
+            e = {"gems": gems[:8]}
+            if sk.get("slot"):
+                e["slot"] = sk.get("slot")
+            if sk.get("label"):
+                e["label"] = sk.get("label")[:40]
+            out.append(e)
+        if len(out) >= limit:
+            break
+    return out
+
+
 def parse_build(xml_text, bases, weapon_slot, offhand_slot):
     """XML -> {'items': {gear scout slot: text}, 'res': {...}, 'act': n, 'info': {...}, 'skipped': [...]}"""
     try:
@@ -399,6 +454,12 @@ def parse_build(xml_text, bases, weapon_slot, offhand_slot):
     for k in ("Life", "EnergyShield", "Mana", "Spirit", "Evasion", "Armour"):
         if k in stats:
             info[k] = stats[k]
+    tree = passive_tree(root)
+    if tree:
+        info["tree"] = tree
+    skills = skill_groups(root)
+    if skills:
+        info["skills"] = skills
 
     items_el = root.find("Items")
     if items_el is None:

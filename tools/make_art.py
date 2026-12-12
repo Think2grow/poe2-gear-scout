@@ -321,6 +321,15 @@ def glyph(kind, px=18):
         handle = [R(10.6, 7.4), R(12.4, 7.4), R(12.4, 17.5), R(10.6, 17.5)]
         fill_poly(img, handle, GOLD_DARK if False else EDGE_HI)
         fill_poly(img, head, GOLD)
+    elif kind == "mordecai":        # the mentor's open book, a guiding flame above it
+        fill_poly(img, P((1.2, 6.0), (8.5, 7.3), (8.5, 16.6), (1.2, 15.3)), GOLD)
+        fill_poly(img, P((9.5, 7.3), (16.8, 6.0), (16.8, 15.3), (9.5, 16.6)), GOLD)
+        fill_poly(img, P((8.5, 7.3), (9.5, 7.3), (9.5, 16.6), (8.5, 16.6)), GOLD_DARK)
+        for y in (9.0, 11.0, 13.0):         # lines of text
+            fill_poly(img, P((2.6, y), (7.4, y + 0.85), (7.4, y + 1.75), (2.6, y + 0.9)), GOLD_DARK)
+            fill_poly(img, P((10.6, y + 0.85), (15.4, y), (15.4, y + 0.9), (10.6, y + 1.75)), GOLD_DARK)
+        fill_poly(img, P((9, 0.6), (11.0, 3.3), (9, 5.6), (7.0, 3.3)), AMBER)
+        fill_poly(img, P((9, 0.6), (11.0, 3.3), (9, 3.3)), (255, 200, 110))
     elif kind == "update":          # single circular arrow, gap at top-right
         w = 2.6 * u
         r = 6.0 * u
@@ -420,7 +429,7 @@ def contact_sheet(path, files):
     big = lg1.resize((lg1.width * 3, lg1.height * 3), Image.NEAREST)
     # glyphs row
     gx = 800
-    for name in ("upgrade", "sidegrade", "downgrade", "gear", "craft", "update"):
+    for name in ("upgrade", "sidegrade", "downgrade", "gear", "craft", "update", "mordecai"):
         g = Image.open(os.path.join(OUT, "glyphs", f"{name}.png"))
         sheet.paste(g, (gx, y), g)
         gz = g.resize((g.width * 4, g.height * 4), Image.NEAREST)
@@ -430,7 +439,7 @@ def contact_sheet(path, files):
     # mock tab bar using the real glyphs
     d.rectangle((10, y - 10, W - 10, y + 50), fill=BG)
     fx = 20
-    for name, text in (("gear", "Gear"), ("craft", "Crafting"), ("update", "Update")):
+    for name, text in (("gear", "Gear"), ("craft", "Crafting"), ("mordecai", "Mordecai"), ("update", "Update")):
         f = font(("georgia.ttf",), 12)
         tw = d.textlength(text, font=f)
         bw = int(tw + 18 + 30)
@@ -466,7 +475,7 @@ def main():
     write_svg(os.path.join(OUT, "app_icon.svg"))
     logo(1).save(os.path.join(OUT, "logo.png"))
     logo(2).save(os.path.join(OUT, "logo@2x.png"))
-    for g in ("upgrade", "sidegrade", "downgrade", "gear", "craft", "update"):
+    for g in ("upgrade", "sidegrade", "downgrade", "gear", "craft", "update", "mordecai"):
         glyph(g, 18).save(os.path.join(OUT, "glyphs", f"{g}.png"))
         glyph(g, 36).save(os.path.join(OUT, "glyphs", f"{g}@2x.png"))
     social_preview().save(os.path.join(OUT, "social_preview.png"), optimize=True)

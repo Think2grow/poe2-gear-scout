@@ -96,6 +96,34 @@ It shows what it found (character, number of items, resistances) and asks before
 - Items your build can't use (e.g. a bow in the Lich copy) are skipped and listed.
 Recent checks are kept. Gear Scout needs internet for links; a pasted code works offline.
 
+MORDECAI (BUILD GUIDE CHAT)
+Click "Mordecai" at the top. Mordecai is a build mentor you can talk to in plain words: tell it
+what you play ("I'm doing an Arc Sorceress"), paste a guide from the web, paste an item, or ask
+what to take next on the passive tree. It answers one step at a time.
+- Before it answers, it checks the facts: the PoE2 1.0 passive tree, gems and uniques (a data pack
+  built from Path of Building, in the mordecai_data folder), your saved gear, act and resistances,
+  your Path of Building import (class, level, allocated passives, skills) and Gear Scout's own
+  item check. For anything newer it searches the web, official patch notes first.
+- Connect it once: the owner gives you a key (it starts with sk-ant-). Paste it into the box on
+  the Mordecai tab, press Test, then Save. The key stays in mordecai_key.json in this folder and
+  is never shown again. "Disconnect" (top right of the tab) deletes it.
+- Ask: type and press Enter (Shift+Enter for a new line). Stop ends an answer early.
+- Items: Ctrl+C an item in game, then press "Ask about last copied item", or paste the item
+  into your question with Ctrl+V. Mordecai scores it against what you wear.
+- Passive tree: import your PoB build in the Gear tab (or press Re-import after you change your
+  tree) so Mordecai sees exactly which passives you have and can count the points to the next
+  notable. Without it, tell Mordecai your class, level and where you are on the tree.
+- Guides: press "Paste guide" and paste the guide's text or its link. Mordecai follows it until
+  you clear it. If a site blocks the link, paste the text instead.
+- Each player has a monthly budget the owner sets. The status line shows roughly what the
+  current conversation has cost. "New conversation" starts fresh (cheaper than a very long one).
+  If Mordecai says the monthly budget is used up, ask the owner.
+- What it sends: your questions, plus what it looks up about your character (build, act,
+  resistances, a summary of your saved gear, your PoB tree and skills, an item you paste) go to
+  Anthropic (the maker of Claude) with your key. Nothing else.
+- Your chat is kept in mordecai_session.json and the model choice in mordecai_settings.json.
+  Updates never touch these files or the key.
+
 CRAFTING TAB
 Click "Crafting" at the top. Hover an item in game and press Ctrl+Alt+C (advanced copy:
 it shows each mod's tier and whether it's a prefix or suffix). Gear Scout shows:

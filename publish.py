@@ -28,11 +28,13 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Tracked files that players never receive.
-OWNER_ONLY = {"publish.py", "Publish_Update.bat", ".gitignore", "build_essence_data.py", "pob_bases.json", "tools/make_art.py", "assets/social_preview.png", "assets/app_icon.svg"}
+OWNER_ONLY = {"publish.py", "Publish_Update.bat", ".gitignore", "build_essence_data.py", "pob_bases.json", "tools/make_art.py", "assets/social_preview.png", "assets/app_icon.svg",
+              "tools/build_mordecai_data.py", "OWNER_SETUP_MORDECAI.txt"}
 OWNER_ONLY_DIRS = ("tests/",)
 
 # Per-user files that must never be in the public repo.
-USER_FILES = {"profile.json", "gear_scout_save.json", "prices.json", "trade_stats_cache.json"}
+USER_FILES = {"profile.json", "gear_scout_save.json", "prices.json", "trade_stats_cache.json",
+              "mordecai_key.json", "mordecai_settings.json", "mordecai_session.json"}
 USER_DIRS = ("icons/", ".update_tmp/", ".update_backup/")
 
 # Things that must never be published. Patterns are split up so this file doesn't flag itself.
@@ -41,6 +43,7 @@ LEAK_PATTERNS = [
     ("local folder path", re.compile(r"/" + r"Users/|/" + r"home/")),
     ("email address", re.compile(r"[A-Za-z0-9._%+-]+" + "@" + r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?!(?:png|jpe?g|gif|ico|svg|webp)\b)[A-Za-z]{2,}\b")),
     ("GitHub token", re.compile(r"\b(?:gh" + r"o_|gh" + r"p_|gh[usr]_|github" + r"_pat_)[A-Za-z0-9_]{8,}")),
+    ("Anthropic key (sk-ant-)", re.compile(r"s" + r"k-an" + r"t-[A-Za-z0-9_-]{4,}")),
     ("API key (sk-)", re.compile(r"\bs" + r"k-[A-Za-z0-9_-]{8,}")),
     ("AWS key", re.compile(r"\bAK" + r"IA[0-9A-Z]{12,}")),
     ("the word pass" "word", re.compile("pass" + "word", re.I)),

@@ -1,0 +1,1430 @@
+"""Mordecai: the build guide chat in PoE2 Gear Scout (standard library only, no Tk here).
+
+Mordecai talks to Anthropic's Messages API over HTTPS (api.anthropic.com only) with the player's
+own key. What a question sends: the chat, plus whatever Mordecai looks up with its tools (your
+build profile, act, resistances, a summary of the gear you saved in Gear Scout, your PoB tree and
+skills if you imported them, an item you paste). Nothing else leaves the PC.
+
+Grounding: the model's training predates Path of Exile 2 1.0, so facts come from tools:
+- a local data pack (mordecai_data/, built from Path of Building PoE2 by tools/build_mordecai_data.py):
+  passive tree, gems, uniques
+- Gear Scout's own data and scorer: craft_data.json mod pool, the item check, the saved character
+- the server-side web search / web fetch tools for anything newer than the data pack
+
+Files (per player, never uploaded, never replaced by updates):
+    mordecai_key.json       the player's Anthropic key (Disconnect deletes it)
+    mordecai_settings.json  model, effort, budget knobs (written with defaults on first connect)
+    mordecai_session.json   the conversation, its cost, the active guide and the stated build goal
+"""
+import json
+import os
+import re
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections import deque
+
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+KEY_FILE = "mordecai_key.json"
+SETTINGS_FILE = "mordecai_settings.json"
+SESSION_FILE = "mordecai_session.json"
+DATA_DIR = "mordecai_data"
+
+API_URL = "https://api.anthropic.com/v1/messages"
+ALLOWED_URLS = [API_URL]                 # tests add a local fake server here; the app never does
+API_VERSION = "2026-10-21"
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+FALLBACK_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1")
+
+DEFAULT_SETTINGS = {
+    "model": "claude-opus-5-5",      # claude-sonnet-5-5 costs about half; claude-haiku-5-5 far less
+    "effort": "medium",              # low | medium | high: how hard the model thinks
+    "max_tokens": 32000,             # per reply (thinking included); only what is used is billed
+    "history_token_budget": 60000,   # older turns are dropped past this many input tokens
+    "web_search": True,
+    "web_search_max_uses": 5,        # per request ($10 per 1,000 searches)
+    "fallbacks": True,               # if the model declines, Anthropic retries on another model
+    "max_tool_rounds": 12,           # local tool calls per question
+}
+
+# USD per million tokens: input, 5-minute cache write, cache read, output (Anthropic pricing page).
+PRICES = {
+    "claude-opus-5-5": (4.00, 5.00, 0.20, 20.00),
+    "claude-sonnet-5-5": (2.00, 2.50, 0.10, 10.00),
+    "claude-haiku-5-5": (0.10, 0.125, 0.01, 0.50),
+    "claude-opus-5": (5.00, 6.25, 0.50, 25.00),
+    "claude-sonnet-5": (2.00, 2.50, 0.20, 10.00),
+    "claude-opus-4-8": (5.00, 6.25, 0.50, 25.00),
+    "claude-fable-5-2": (8.00, 10.00, 0.20, 40.00),
+}
+WEB_SEARCH_USD = 0.01                    # per search
+MODEL_NAMES = {"claude-opus-5-5": "Claude Opus 5.5", "claude-sonnet-5-5": "Claude Sonnet 5.5",
+               "claude-haiku-5-5": "Claude Haiku 5.5", "claude-opus-5": "Claude Opus 5",
+               "claude-sonnet-5": "Claude Sonnet 5", "claude-fable-5-2": "Claude Fable 5.2"}
+
+MAX_TOOL_RESULT_CHARS = 9000
+MAX_GUIDE_CHARS = 60000
+MAX_PAUSES = 4
+
+
+def model_name(model):
+    return MODEL_NAMES.get(model, model)
+
+
+# ================================================================ files
+
+def _path(app_dir, name):
+    return os.path.join(app_dir or APP_DIR, name)
+
+
+def _write_json(path, doc, private=False):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, indent=1, ensure_ascii=False)
+        f.flush()
+        try:
+            os.fsync(f.fileno())
+        except OSError:
+            pass
+    os.replace(tmp, path)
+    if private:
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+
+def _read_json(path, default=None):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+# ---------------------------------------------------------------- the key
+
+KEY_RE = re.compile(r"^sk-ant-[A-Za-z0-9_\-]{16,}$")
+
+
+def clean_key(text):
+    """Whatever was pasted, trimmed (quotes and spaces copied with it are dropped)."""
+    return (text or "").strip().strip("'\"").strip()
+
+
+def looks_like_key(text):
+    return bool(KEY_RE.match(clean_key(text)))
+
+
+def mask_key(key):
+    """Shown in the app instead of the key: the start and the last four characters."""
+    key = clean_key(key)
+    if len(key) < 12:
+        return "•" * 8
+    return key[:7] + "•" * 8 + key[-4:]
+
+
+def load_key(app_dir=None):
+    doc = _read_json(_path(app_dir, KEY_FILE))
+    key = doc.get("key") if isinstance(doc, dict) else None
+    return clean_key(key) if isinstance(key, str) and key.strip() else None
+
+
+def save_key(key, app_dir=None):
+    key = clean_key(key)
+    if not looks_like_key(key):
+        raise ValueError("That doesn't look like an Anthropic key (they start with sk-ant-).")
+    _write_json(_path(app_dir, KEY_FILE), {"key": key, "saved": time.strftime("%Y-%m-%d %H:%M")},
+                private=True)
+
+
+def delete_key(app_dir=None):
+    p = _path(app_dir, KEY_FILE)
+    for f in (p, p + ".tmp"):
+        try:
+            os.remove(f)
+        except FileNotFoundError:
+            pass
+    return not os.path.exists(p)
+
+
+# ---------------------------------------------------------------- settings
+
+def load_settings(app_dir=None, write_defaults=False):
+    p = _path(app_dir, SETTINGS_FILE)
+    doc = _read_json(p)
+    s = dict(DEFAULT_SETTINGS)
+    if isinstance(doc, dict):
+        for k, v in doc.items():
+            if k in DEFAULT_SETTINGS and isinstance(v, type(DEFAULT_SETTINGS[k])):
+                s[k] = v
+    elif write_defaults and not os.path.exists(p):
+        try:
+            _write_json(p, s)
+        except OSError:
+            pass
+    if s["effort"] not in ("low", "medium", "high", "xhigh", "max"):
+        s["effort"] = DEFAULT_SETTINGS["effort"]
+    s["max_tokens"] = max(1024, min(int(s["max_tokens"]), 128000))
+    s["history_token_budget"] = max(8000, int(s["history_token_budget"]))
+    return s
+
+
+# ---------------------------------------------------------------- the session
+
+class Session:
+    """The conversation and what Mordecai remembers between runs (mordecai_session.json)."""
+
+    def __init__(self, app_dir=None):
+        self.path = _path(app_dir, SESSION_FILE)
+        self.messages = []
+        self.cost = 0.0
+        self.tokens = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "searches": 0}
+        self.guide = None           # {"text": ..., "url": ..., "saved": ...}
+        self.goal = ""
+        self.last_input_tokens = 0
+        self.transcript = []        # [(role, text)] what the window shows after a restart
+        doc = _read_json(self.path)
+        if isinstance(doc, dict):
+            if isinstance(doc.get("messages"), list):
+                self.messages = [m for m in doc["messages"] if isinstance(m, dict) and m.get("role") in ("user", "assistant")]
+            self.cost = float(doc.get("cost") or 0.0)
+            if isinstance(doc.get("tokens"), dict):
+                self.tokens.update({k: int(v) for k, v in doc["tokens"].items() if k in self.tokens and isinstance(v, (int, float))})
+            self.guide = doc.get("guide") if isinstance(doc.get("guide"), dict) else None
+            self.goal = doc.get("goal") if isinstance(doc.get("goal"), str) else ""
+            self.last_input_tokens = int(doc.get("last_input_tokens") or 0)
+            if isinstance(doc.get("transcript"), list):
+                self.transcript = [tuple(x) for x in doc["transcript"] if isinstance(x, list) and len(x) == 2][-200:]
+
+    def save(self):
+        _write_json(self.path, {"messages": self.messages, "cost": round(self.cost, 6), "tokens": self.tokens,
+                                "guide": self.guide, "goal": self.goal,
+                                "last_input_tokens": self.last_input_tokens,
+                                "transcript": [list(x) for x in self.transcript[-200:]]})
+
+    def new_conversation(self):
+        self.messages, self.transcript = [], []
+        self.cost, self.last_input_tokens = 0.0, 0
+        self.tokens = {k: 0 for k in self.tokens}
+
+    def set_guide(self, text):
+        text = (text or "").strip()
+        if not text:
+            self.guide = None
+            return None
+        if re.match(r"^https?://\S+$", text):
+            self.guide = {"url": text, "saved": time.strftime("%Y-%m-%d %H:%M")}
+        else:
+            self.guide = {"text": text[:MAX_GUIDE_CHARS], "saved": time.strftime("%Y-%m-%d %H:%M"),
+                          "truncated": len(text) > MAX_GUIDE_CHARS}
+        return self.guide
+
+    def guide_title(self):
+        g = self.guide or {}
+        if g.get("url"):
+            return g["url"]
+        if g.get("text"):
+            first = next((l.strip(" #*") for l in g["text"].splitlines() if l.strip()), "")
+            return first[:80] or "pasted guide"
+        return ""
+
+
+# ================================================================ pasted items
+
+def find_item_text(text):
+    """(question, item text) when the text holds a PoE2 item copied with Ctrl+C, else (text, None)."""
+    if not text or "Item Class:" not in text or "Rarity:" not in text:
+        return text, None
+    i = text.index("Item Class:")
+    item = text[i:].strip()
+    if "--------" not in item:
+        return text, None
+    return text[:i].strip(), item
+
+
+# ================================================================ game data (mordecai_data/)
+
+def _words(q):
+    return [w for w in re.split(r"[^a-z0-9%+]+", (q or "").lower()) if w]
+
+
+class GameData:
+    def __init__(self, app_dir=None):
+        self.dir = _path(app_dir, DATA_DIR)
+        self._tree = self._gems = self._uniques = None
+        self._version = None
+        self._lock = threading.Lock()
+
+    def _load(self, name):
+        with open(os.path.join(self.dir, name), encoding="utf-8") as f:
+            return json.load(f)
+
+    def version(self):
+        if self._version is None:
+            self._version = _read_json(os.path.join(self.dir, "version.json"), {}) or {}
+        return self._version
+
+    def label(self):
+        v = self.version()
+        if not v:
+            return "Data: missing (update Gear Scout)"
+        return f"Data: PoE2 {v.get('game_version', '?')} (PoB {v.get('pob_version', '?')}, {v.get('pob_date') or v.get('built', '')})"
+
+    # ------------------------------------------------ passive tree
+    def tree(self):
+        with self._lock:
+            if self._tree is None:
+                t = self._load("tree.json")
+                nodes = {int(k): v for k, v in t["nodes"].items()}
+                by_name = {}
+                for nid, n in nodes.items():
+                    by_name.setdefault(n["n"].lower(), []).append(nid)
+                t["nodes"], t["by_name"] = nodes, by_name
+                self._tree = t
+            return self._tree
+
+    def node_brief(self, nid, allocated=None, dist=None):
+        n = self.tree()["nodes"][nid]
+        out = {"id": nid, "name": n["n"], "kind": n["k"]}
+        if n.get("a"):
+            out["ascendancy"] = n["a"]
+        if n.get("s"):
+            out["stats"] = n["s"]
+        if allocated is not None:
+            out["allocated"] = nid in allocated
+        if dist is not None and nid in dist and nid not in (allocated or ()):
+            out["points_away"] = dist[nid]
+        return out
+
+    def _passable(self, nid, asc):
+        n = self.tree()["nodes"].get(nid)
+        if not n or n["k"] == "class_start":
+            return False
+        return n.get("a") == asc if asc else not n.get("a")
+
+    def distances(self, sources, asc=None, limit=None):
+        """Points needed to reach each node from the allocated set (multi-source BFS)."""
+        nodes = self.tree()["nodes"]
+        dist = {s: 0 for s in sources if s in nodes}
+        q = deque(dist)
+        while q:
+            cur = q.popleft()
+            d = dist[cur]
+            if limit is not None and d >= limit:
+                continue
+            for nb in nodes[cur]["c"]:
+                if nb not in dist and self._passable(nb, asc):
+                    dist[nb] = d + 1
+                    q.append(nb)
+        return dist
+
+    def resolve(self, name_or_id):
+        """[node ids] for a node id or a (case-insensitive) name; partial name as a last resort."""
+        t = self.tree()
+        s = str(name_or_id).strip()
+        if s.isdigit() and int(s) in t["nodes"]:
+            return [int(s)]
+        ids = t["by_name"].get(s.lower())
+        if ids:
+            return list(ids)
+        ws = _words(s)
+        if not ws:
+            return []
+        hits = [nid for nm, l in t["by_name"].items() if all(w in nm for w in ws) for nid in l]
+        big = [h for h in hits if t["nodes"][h]["k"] in ("notable", "keystone", "jewel")]
+        return (big or hits)[:20]
+
+    def start_nodes(self, char_class):
+        out = []
+        for nid, n in self.tree()["nodes"].items():
+            if n["k"] == "class_start" and char_class and char_class in (n.get("cls") or []):
+                out.append(nid)
+        return out
+
+    def search_passives(self, query, kind=None, ascendancy=None, allocated=None, limit=12):
+        t = self.tree()
+        ws = _words(query)
+        if not ws:
+            return []
+        dist = self.distances(allocated) if allocated else None
+        hits = []
+        for nid, n in t["nodes"].items():
+            if kind and n["k"] != kind:
+                continue
+            if ascendancy and (n.get("a") or "").lower() != ascendancy.lower():
+                continue
+            name = n["n"].lower()
+            hay = name + " " + " ".join(n.get("s", [])).lower()
+            if not all(w in hay for w in ws):
+                continue
+            score = (0 if all(w in name for w in ws) else 1,
+                     {"keystone": 0, "notable": 0, "jewel": 1}.get(n["k"], 2),
+                     1 if n.get("a") and not ascendancy else 0,
+                     dist.get(nid, 999) if dist else 0)
+            hits.append((score, nid))
+        hits.sort()
+        out, seen = [], set()
+        for _, nid in hits:
+            n = t["nodes"][nid]
+            key = (n["n"], tuple(n.get("s", [])), n.get("a"))
+            if n["k"] in ("small", "attribute") and key in seen:
+                continue                         # many identical small nodes: show one
+            seen.add(key)
+            out.append(self.node_brief(nid, allocated, dist))
+            if len(out) >= limit:
+                break
+        return out
+
+    def get_passive(self, name_or_id, allocated=None):
+        ids = self.resolve(name_or_id)
+        if not ids:
+            return None
+        dist = self.distances(allocated) if allocated else None
+        if dist:
+            ids.sort(key=lambda i: dist.get(i, 999))
+        out = []
+        for nid in ids[:5]:
+            b = self.node_brief(nid, allocated, dist)
+            b["neighbors"] = [{"id": x, "name": self.tree()["nodes"][x]["n"], "kind": self.tree()["nodes"][x]["k"]}
+                              for x in self.tree()["nodes"][nid]["c"]]
+            out.append(b)
+        return out
+
+    def path_between(self, frm, to, allocated=None, char_class=None):
+        """Shortest path (fewest points). frm: node name/id, or empty for "from my tree"."""
+        t = self.tree()
+        targets = self.resolve(to)
+        if not targets:
+            return {"error": f"No passive named {to!r}. Try search_passives."}
+        if frm:
+            sources = self.resolve(frm)
+            if not sources:
+                return {"error": f"No passive named {frm!r}."}
+        else:
+            sources = list(allocated or []) or self.start_nodes(char_class)
+            if not sources:
+                return {"error": "No allocated tree and no class known: import the PoB build, or give a start node."}
+        best = None
+        for tgt in targets:
+            asc = t["nodes"][tgt].get("a")
+            srcs = [s for s in sources if (t["nodes"][s].get("a") == asc) or (not asc and t["nodes"][s]["k"] == "class_start")
+                    or (not asc and not t["nodes"][s].get("a"))]
+            if asc and not srcs:
+                srcs = [nid for nid, n in t["nodes"].items() if n.get("a") == asc and n["k"] == "ascendancy_start"]
+            path = self._bfs_path(srcs, tgt, asc)
+            if path and (best is None or len(path) < len(best)):
+                best = path
+        if not best:
+            return {"error": "No path found (different ascendancy, or the node can't be reached)."}
+        have = set(allocated or [])
+        steps = [self.node_brief(n, have or None) for n in best]
+        new = [s for s in steps[1:] if not s.get("allocated")]
+        return {"from": steps[0]["name"], "to": steps[-1]["name"], "points_needed": len(new), "path": steps}
+
+    def _bfs_path(self, sources, target, asc):
+        nodes = self.tree()["nodes"]
+        prev = {s: None for s in sources if s in nodes}
+        q = deque(prev)
+        while q:
+            cur = q.popleft()
+            if cur == target:
+                out = []
+                while cur is not None:
+                    out.append(cur)
+                    cur = prev[cur]
+                return out[::-1]
+            for nb in nodes[cur]["c"]:
+                if nb not in prev and (nb == target or self._passable(nb, asc)):
+                    prev[nb] = cur
+                    q.append(nb)
+        return None
+
+    def nearby_notables(self, allocated, max_points=8, query=None, limit=15):
+        if not allocated:
+            return []
+        dist = self.distances(allocated, limit=max_points)
+        ws = _words(query)
+        out = []
+        for nid, d in dist.items():
+            if nid in allocated:
+                continue
+            n = self.tree()["nodes"][nid]
+            if n["k"] not in ("notable", "keystone", "jewel"):
+                continue
+            if ws and not all(w in (n["n"] + " " + " ".join(n.get("s", []))).lower() for w in ws):
+                continue
+            out.append((d, n["k"] != "keystone", n["n"], nid))
+        out.sort()
+        return [self.node_brief(nid, allocated, dist) for _, _, _, nid in out[:limit]]
+
+    def allocated_summary(self, allocated):
+        t = self.tree()
+        nodes = [t["nodes"][i] for i in allocated if i in t["nodes"]]
+        pick = lambda k: sorted({n["n"] for n in nodes if n["k"] == k and not n.get("a")})
+        return {"points": sum(1 for n in nodes if n["k"] not in ("class_start", "ascendancy_start") and not n.get("a")),
+                "keystones": pick("keystone"), "notables": pick("notable"),
+                "ascendancy_nodes": sorted({n["n"] for n in nodes if n.get("a") and n["k"] != "ascendancy_start"}),
+                "jewel_sockets": sum(1 for n in nodes if n["k"] == "jewel")}
+
+    # ------------------------------------------------ gems and uniques
+    def gems(self):
+        with self._lock:
+            if self._gems is None:
+                self._gems = self._load("gems.json")
+            return self._gems
+
+    def search_gems(self, query, support=None, limit=10):
+        ws = _words(query)
+        out = []
+        for g in self.gems():
+            if support is not None and g["support"] != support:
+                continue
+            name = g["n"].lower()
+            hay = " ".join([name, g.get("tags", ""), g.get("type", ""), g.get("desc", ""),
+                            " ".join(g.get("skill_types", []))]).lower()
+            if ws and not all(w in hay for w in ws):
+                continue
+            out.append(((0 if all(w in name for w in ws) else 1), g["n"], g))
+        out.sort(key=lambda x: (x[0], x[1]))
+        return [g for _, _, g in out[:limit]]
+
+    def get_gem(self, name):
+        n = (name or "").strip().lower()
+        exact = [g for g in self.gems() if g["n"].lower() == n]
+        return exact or self.search_gems(name, limit=3)
+
+    def uniques(self):
+        with self._lock:
+            if self._uniques is None:
+                self._uniques = self._load("uniques.json")
+            return self._uniques
+
+    def search_uniques(self, query, slot=None, limit=8):
+        ws = _words(query)
+        out = []
+        for u in self.uniques():
+            if slot and slot.lower().rstrip("s") not in (u.get("slot", "") + " " + u.get("base", "")).lower():
+                continue
+            name = u["n"].lower()
+            hay = " ".join([name, u.get("base", ""), u.get("slot", "")] + u.get("imp", []) + u.get("mods", [])).lower()
+            if ws and not all(w in hay for w in ws):
+                continue
+            out.append((0 if name == " ".join(ws) else 1 if all(w in name for w in ws) else 2, u["n"], u))
+        out.sort(key=lambda x: (x[0], x[1]))
+        return [u for _, _, u in out[:limit]]
+
+
+# ================================================================ tools
+
+def _schema(props, required=()):
+    return {"type": "object", "properties": props, "required": list(required), "additionalProperties": False}
+
+
+_S = {"type": "string"}
+_I = {"type": "integer"}
+
+TOOL_DEFS = [
+    {"name": "get_character",
+     "description": "The player's character as Gear Scout knows it: build profile, act, resistances, life/ES/mana, "
+                    "equipped gear summary, Path of Building info (class, ascendancy, level, allocated passives, "
+                    "skill gems) if imported, recent item checks, the active guide's title and the stated build goal. "
+                    "Call this first in a conversation and whenever their current state matters.",
+     "input_schema": _schema({})},
+    {"name": "score_item",
+     "description": "Score a PoE2 item (the full Ctrl+C text) with Gear Scout's own scorer against what the player wears: "
+                    "UPGRADE / SIDEGRADE / NOT AN UPGRADE, points, and stat-by-stat changes.",
+     "input_schema": _schema({"item_text": dict(_S, description="The item text exactly as copied in game")}, ["item_text"])},
+    {"name": "search_passives",
+     "description": "Search the PoE2 1.0 passive tree (names and stat text; all words must match). Returns nodes with "
+                    "id, kind (keystone/notable/small/attribute/jewel), ascendancy, stats, and points_away from the "
+                    "player's allocated tree when it is known.",
+     "input_schema": _schema({"query": _S,
+                              "kind": {"type": "string", "enum": ["keystone", "notable", "small", "attribute", "jewel"]},
+                              "ascendancy": dict(_S, description="Only this ascendancy's nodes, e.g. Stormweaver"),
+                              "limit": _I}, ["query"])},
+    {"name": "get_passive",
+     "description": "Full details of a passive node by exact name or id: stats, neighbors, whether it is allocated and "
+                    "how many points away it is.",
+     "input_schema": _schema({"name_or_id": _S}, ["name_or_id"])},
+    {"name": "path_between",
+     "description": "Cheapest path of passive points to a node. Leave 'from' empty to path from the player's allocated "
+                    "tree (or their class start). Returns every node on the way and points_needed.",
+     "input_schema": _schema({"to": _S, "from": _S}, ["to"])},
+    {"name": "nearby_notables",
+     "description": "Notables, keystones and jewel sockets reachable from the player's allocated tree within max_points, "
+                    "nearest first, optionally filtered by words in the name or stats. Needs an imported PoB tree.",
+     "input_schema": _schema({"max_points": _I, "query": _S}, [])},
+    {"name": "search_gems",
+     "description": "Search PoE2 1.0 skill and support gems by name, tags or description words.",
+     "input_schema": _schema({"query": _S, "support": {"type": "boolean"}, "limit": _I}, ["query"])},
+    {"name": "get_gem",
+     "description": "One gem by name: type, tags, attribute requirements, weapon requirements, description, spirit cost.",
+     "input_schema": _schema({"name": _S}, ["name"])},
+    {"name": "search_uniques",
+     "description": "Search PoE2 1.0 unique items (current variant) by name, base or mod words; optional slot "
+                    "(ring, amulet, body, helmet, gloves, boots, belt, wand, staff, focus, bow, quiver, ...).",
+     "input_schema": _schema({"query": _S, "slot": _S, "limit": _I}, ["query"])},
+    {"name": "get_unique",
+     "description": "One unique item by name: base, mods (PoE2 1.0), and, when Gear Scout has them, its own unique "
+                    "data and a rating of the unique's special effect for the player's build with the reason and "
+                    "source. Use this before judging a unique.",
+     "input_schema": _schema({"name": _S}, ["name"])},
+    {"name": "search_mods",
+     "description": "Explicit modifiers that can roll on an item class or base type (e.g. 'Wand', 'Rings', "
+                    "'Body Armours', 'Siphoning Wand'), with tier text, prefix/suffix and the item level needed. "
+                    "Filter with words in 'text'.",
+     "input_schema": _schema({"item": _S, "text": _S, "limit": _I}, ["item"])},
+    {"name": "get_active_guide",
+     "description": "The build guide the player saved (text or URL). Use it to keep advice consistent with their guide.",
+     "input_schema": _schema({})},
+    {"name": "set_build_goal",
+     "description": "Remember the build the player says they are playing or aiming for (e.g. 'Arc Stormweaver, "
+                    "following the Maxroll leveling guide'), so later conversations start from it.",
+     "input_schema": _schema({"goal": _S}, ["goal"])},
+]
+LOCAL_TOOLS = {t["name"] for t in TOOL_DEFS}
+
+
+def tool_definitions(settings):
+    """Local tools (streamed inputs) + the server-side web tools. Same order every request (prompt cache)."""
+    tools = [dict(t, eager_input_streaming=True) for t in TOOL_DEFS]
+    if settings.get("web_search", True):
+        tools.append({"type": "web_search_20260318", "name": "web_search",
+                      "max_uses": int(settings.get("web_search_max_uses", 5))})
+        tools.append({"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 3,
+                      "max_content_tokens": 30000})
+    return tools
+
+
+def validate_input(name, data):
+    """Strict check of a tool input against its schema; returns an error string or None."""
+    tdef = next((t for t in TOOL_DEFS if t["name"] == name), None)
+    if tdef is None:
+        return f"unknown tool {name}"
+    if not isinstance(data, dict):
+        return "input is not an object"
+    sch = tdef["input_schema"]
+    for r in sch["required"]:
+        if r not in data:
+            return f"missing {r}"
+    for k, v in data.items():
+        p = sch["properties"].get(k)
+        if p is None:
+            return f"unexpected field {k}"
+        want = {"string": str, "integer": int, "boolean": bool}[p["type"]]
+        if not isinstance(v, want) or (want is int and isinstance(v, bool)):
+            return f"{k} must be a {p['type']}"
+        if "enum" in p and v not in p["enum"]:
+            return f"{k} must be one of {p['enum']}"
+    return None
+
+
+class ToolBox:
+    """Runs Mordecai's local tools against Gear Scout's state and the data pack."""
+
+    def __init__(self, gear, get_state, session, data, app_dir=None):
+        self.G, self.get_state, self.session, self.data = gear, get_state, session, data
+        self.app_dir = app_dir or APP_DIR
+        self._craft = None
+
+    # ---------------- helpers
+    def _pob(self):
+        st = self.get_state() or {}
+        return st.get("pob") if isinstance(st.get("pob"), dict) else {}
+
+    def allocated(self):
+        tree = (self._pob().get("tree") or {})
+        ids = tree.get("nodes") or []
+        return {int(x) for x in ids if str(x).isdigit()}
+
+    def _item_summary(self, raw):
+        it = self.G.parse_item(raw) if raw else None
+        if not it:
+            return None
+        out = {"name": it["name"], "base": it["base"], "rarity": it["rarity"], "class": it["class"]}
+        props = {k: v for k, v in it["props"].items() if k in ("Energy Shield", "Armour", "Evasion Rating", "Spirit",
+                                                                 "Physical Damage", "Attacks per Second",
+                                                                 "Critical Hit Chance", "Item Level")}
+        if props:
+            out["props"] = props
+        out["mods"] = it["mods"][:14]
+        return out
+
+    # ---------------- tools
+    def get_character(self):
+        G, st = self.G, self.get_state() or {}
+        try:
+            res = G.current_res(st) if st else None
+        except (KeyError, TypeError):
+            res = None
+        out = {"gear_scout_build": G.PROF["title"], "act": "maps (endgame)" if st.get("act", 1) > 6 else f"Act {st.get('act', 1)}",
+               "resistance_target": G.res_target(st) if st else None,
+               "resistances": {k: round(v, 1) for k, v in res.items()} if res else "not entered in Gear Scout",
+               "character": {k: G.CHAR.get(k) for k in ("Life", "EnergyShield", "Mana")},
+               "character_numbers_from": "Path of Building" if G.CHAR.get("from_pob") else "typical defaults (not this character)"}
+        pob = self._pob()
+        if pob:
+            p = {"imported": pob.get("imported"), "class": pob.get("class") or "", "ascendancy": pob.get("ascendancy"),
+                 "level": pob.get("level")}
+            tree = pob.get("tree") or {}
+            alloc = self.allocated()
+            if alloc:
+                try:
+                    p["passive_tree"] = dict(self.data.allocated_summary(alloc), tree_version=tree.get("version"))
+                except Exception as ex:
+                    p["passive_tree"] = f"couldn't read ({ex})"
+            else:
+                p["passive_tree"] = "not imported: ask the player to re-import their PoB build in the Gear tab"
+            if pob.get("skills"):
+                p["skills"] = pob["skills"][:12]
+            out["path_of_building"] = p
+        else:
+            out["path_of_building"] = "not imported (the Gear tab has a PoB link box)"
+        eq = {}
+        for slot, raw in (st.get("equipped") or {}).items():
+            s = self._item_summary(raw)
+            if s:
+                eq[slot] = s
+        out["equipped"] = eq or "nothing saved in Gear Scout yet"
+        hist = []
+        for raw in (st.get("history") or [])[-6:][::-1]:
+            it = G.parse_item(raw)
+            if it:
+                hist.append(f"{it['name']} ({it['slot']})")
+        out["recent_item_checks"] = hist
+        out["active_guide"] = self.session.guide_title() or "none"
+        out["build_goal"] = self.session.goal or "not stated yet"
+        return out
+
+    def score_item(self, item_text):
+        G = self.G
+        q, found = find_item_text(item_text)
+        it = G.parse_item(found or item_text.strip())
+        if not it:
+            return {"error": "That isn't PoE2 item text (copy it in game with Ctrl+C; it starts with 'Item Class:')."}
+        lines = []
+        for l in G.evaluate(it, self.get_state()):
+            if l.startswith(G.ROW):
+                _, label, now, new, chg, tag = l.split("\t")
+                if tag == "head":
+                    continue
+                lines.append(f"{label}: {now} -> {new} ({chg})")
+            else:
+                lines.append(l)
+        return {"item": it["name"], "base": it["base"], "slot": it["slot"], "gear_scout_check": lines}
+
+    def search_mods(self, item, text=None, limit=25):
+        if self._craft is None:
+            with open(os.path.join(self.app_dir, "craft_data.json"), encoding="utf-8") as f:
+                self._craft = json.load(f)
+        bases = self._craft["bases"]
+        key = (item or "").strip().lower()
+        sing = lambda s: s[:-1] if s.endswith("s") else s
+        names = [b for b in bases if b.lower() == key] or \
+                [b for b, v in bases.items() if sing(v.get("c", "").lower()) == sing(key)] or \
+                [b for b in bases if key and key in b.lower()]
+        if not names:
+            classes = sorted({v.get("c", "") for v in bases.values()})
+            return {"error": f"Unknown item type {item!r}.", "item_classes": classes}
+        tagsets = [bases[b]["t"] for b in names]
+        ws = _words(text)
+        rows = []
+        for m in self._craft["mods"]:
+            ok = False
+            for tags in tagsets:
+                for tag, w in m["sw"]:
+                    if tag in tags:
+                        ok = w > 0
+                        break
+                if ok:
+                    break
+            if not ok:
+                continue
+            if ws and not all(w in m["x"].lower() for w in ws):
+                continue
+            rows.append({"text": m["x"], "affix": {"p": "prefix", "s": "suffix"}.get(m.get("a"), m.get("a")),
+                         "item_level": m.get("l"), "group": (m.get("g") or [""])[0]})
+        rows.sort(key=lambda r: (r["group"], r["item_level"] or 0))
+        cls = sorted({bases[b].get("c") for b in names})
+        return {"item_class": cls, "bases_checked": len(names), "matches": len(rows), "mods": rows[:max(1, min(limit, 60))],
+                "note": "Mod pool from PoE2 1.0 game data (repoe). Higher tiers need the item level shown."}
+
+    # ---------------- uniques (data pack + Gear Scout's unique files when present)
+    def _app_json(self, name):
+        cache = self.__dict__.setdefault("_app_cache", {})
+        if name not in cache:
+            cache[name] = _read_json(os.path.join(self.app_dir, name))
+        return cache[name]
+
+    @staticmethod
+    def _find_named(doc, name):
+        """Entries named `name` in a JSON doc shaped as {name: entry}, {"uniques"/...: [...]} or [entry]."""
+        key = name.strip().lower()
+        if isinstance(doc, dict):
+            for k, v in doc.items():
+                if isinstance(k, str) and k.lower() == key:
+                    return [v]
+            lists = [v for v in doc.values() if isinstance(v, list)]
+            if len(doc) <= 4 and lists:
+                doc = [x for l in lists for x in l]
+            else:
+                return []
+        if isinstance(doc, list):
+            return [e for e in doc if isinstance(e, dict)
+                    and str(e.get("name") or e.get("n") or "").lower() == key]
+        return []
+
+    def get_unique(self, name):
+        out = {}
+        hits = [u for u in self.data.uniques() if u["n"].lower() == name.strip().lower()]
+        if hits:
+            out["data_pack"] = hits[:3]
+        for f, label in (("uniques_data.json", "gear_scout_unique"), ("unique_effects.json", "effect_rating")):
+            found = self._find_named(self._app_json(f), name)
+            if found:
+                e = found[0]
+                build = getattr(self.G, "BUILD", None)
+                if label == "effect_rating" and isinstance(e, dict) and build in e:
+                    e = {"build": build, "rating": e[build]}
+                out[label] = e
+        if not out:
+            near = self.data.search_uniques(name, limit=5)
+            return {"error": f"No unique named {name!r}.", "did_you_mean": [u["n"] for u in near]}
+        return out
+
+    def get_active_guide(self):
+        g = self.session.guide
+        if not g:
+            return {"guide": None, "note": "No guide saved. The player can add one with the Paste guide button."}
+        if g.get("url"):
+            return {"url": g["url"], "saved": g.get("saved"),
+                    "note": "Read it with web_fetch. If it can't be fetched, ask the player to paste the guide's text."}
+        return {"text": g.get("text"), "saved": g.get("saved"), "truncated": bool(g.get("truncated"))}
+
+    def set_build_goal(self, goal):
+        self.session.goal = goal.strip()[:300]
+        try:
+            self.session.save()
+        except OSError:
+            pass
+        return {"saved": self.session.goal}
+
+    def run(self, name, data):
+        """Run one tool; returns (text for the tool_result, is_error)."""
+        try:
+            d = self.data
+            if name == "get_character":
+                res = self.get_character()
+            elif name == "score_item":
+                res = self.score_item(data["item_text"])
+            elif name == "search_passives":
+                res = d.search_passives(data["query"], data.get("kind"), data.get("ascendancy"),
+                                        self.allocated() or None, min(int(data.get("limit", 12)), 30))
+                if not res:
+                    res = {"matches": [], "note": "No passive matches all those words. Try fewer or different words."}
+            elif name == "get_passive":
+                res = d.get_passive(data["name_or_id"], self.allocated() or None) or \
+                    {"error": f"No passive named {data['name_or_id']!r}. Try search_passives."}
+            elif name == "path_between":
+                pob = self._pob()
+                res = d.path_between(data.get("from") or "", data["to"], self.allocated(), pob.get("class"))
+            elif name == "nearby_notables":
+                alloc = self.allocated()
+                if not alloc:
+                    res = {"error": "The player's passive tree isn't imported. Ask them to re-import their Path of "
+                                    "Building build in the Gear tab, or to tell you where they are on the tree."}
+                else:
+                    res = d.nearby_notables(alloc, min(int(data.get("max_points", 8)), 20), data.get("query"))
+            elif name == "search_gems":
+                res = d.search_gems(data["query"], data.get("support"), min(int(data.get("limit", 10)), 25))
+            elif name == "get_gem":
+                res = d.get_gem(data["name"]) or {"error": f"No gem named {data['name']!r}."}
+            elif name == "search_uniques":
+                res = d.search_uniques(data["query"], data.get("slot"), min(int(data.get("limit", 8)), 20))
+            elif name == "get_unique":
+                res = self.get_unique(data["name"])
+            elif name == "search_mods":
+                res = self.search_mods(data["item"], data.get("text"), int(data.get("limit", 25)))
+            elif name == "get_active_guide":
+                res = self.get_active_guide()
+            elif name == "set_build_goal":
+                res = self.set_build_goal(data["goal"])
+            else:
+                return f"Unknown tool {name}", True
+        except FileNotFoundError as ex:
+            return f"Game data file missing ({os.path.basename(str(ex.filename or ex))}). Update Gear Scout.", True
+        except Exception as ex:
+            return f"Tool failed: {type(ex).__name__}: {ex}", True
+        is_err = isinstance(res, dict) and "error" in res and len(res) <= 2
+        text = json.dumps(res, ensure_ascii=False)
+        if len(text) > MAX_TOOL_RESULT_CHARS:
+            text = text[:MAX_TOOL_RESULT_CHARS] + " ... [cut: ask with narrower words or a lower limit]"
+        return text, is_err
+
+
+# ================================================================ the request
+
+def system_prompt(data_version):
+    v = data_version or {}
+    game = v.get("game_version", "1.0")
+    pob = v.get("pob_version", "?")
+    date = v.get("pob_date") or v.get("built") or "?"
+    return f"""You are Mordecai, a build mentor for Path of Exile 2, living in the "Mordecai" tab of PoE2 Gear Scout, \
+a small overlay the player keeps open while playing. The game is on version {game} (released December 2026). \
+Your training predates PoE2 {game}, so what you remember about skills, passives, uniques, numbers and mechanics may be \
+outdated or wrong.
+
+How you work:
+- Check facts with tools instead of memory. For anything numeric or {game}-specific (passive stats, gem tags and \
+requirements, unique mods, mod tiers, mechanics), look it up before you state it. The local data pack (Path of \
+Building PoE2 {pob}, {date}) is the source of truth for passives, gems and uniques. For anything newer than that, \
+balance changes, prices or league mechanics, use web search and prefer official patch notes on pathofexile.com \
+(forum announcements), then poe2wiki.net, poe2db.tw, maxroll.gg and mobalytics.gg. Mention the source when it matters.
+- Know the player. Call get_character at the start of a conversation and whenever their gear, act, tree or \
+resistances matter. When an item comes up, use score_item: it is Gear Scout's own scorer, run against what they wear.
+- Respect their plan. If they name a build ("I'm doing an Arc Sorceress") or follow a guide, advise inside that plan \
+and save it with set_build_goal. Read the active guide with get_active_guide when advice depends on it. Flag a \
+conflict with the guide only when it matters, and say why.
+- One step at a time. Lead with the single most useful next action (one passive to take, one item change, one gem \
+swap) and a one-line reason. Offer what comes after only if asked. Keep answers short: a few lines, bullets for lists, \
+no preamble, no recap of the question.
+- Passive tree: when the player's tree is imported (get_character lists allocated passives), use nearby_notables and \
+path_between to suggest real, reachable nodes with the exact number of points. If it isn't imported, ask where they \
+are (class, level, the area of the tree), or suggest importing their Path of Building build in the Gear tab.
+- A guide given as a link: read it with web_fetch. If the page can't be fetched, ask the player to paste the guide's \
+text with the Paste guide button.
+- Say when you are unsure or the data doesn't cover something. Never invent node names, mod values or items.
+- Write in US English. Keep in-game names exactly as the game spells them (Armour, Energy Shield). Plain, direct \
+sentences; never use phrases like "honestly", "to be honest", "frankly", "candidly" or "the truth is".
+- You only give advice: you can't press keys, buy items or change the game or the app's settings."""
+
+
+def build_request(settings, system_text, messages, container=None):
+    model = settings["model"]
+    body = {
+        "model": model,
+        "max_tokens": int(settings["max_tokens"]),
+        "stream": True,
+        "system": [{"type": "text", "text": system_text, "cache_control": {"type": "ephemeral"}}],
+        "tools": tool_definitions(settings),
+        "messages": messages,
+        "output_config": {"effort": settings["effort"]},
+        "cache_control": {"type": "ephemeral"},          # caches the growing conversation too
+    }
+    if settings.get("fallbacks", True) and model in FALLBACK_MODELS:
+        body["fallbacks"] = "default"
+    if container:
+        body["container"] = container
+    return body
+
+
+def request_headers(key, body):
+    h = {"content-type": "application/json", "accept": "text/event-stream" if body.get("stream") else "application/json",
+         "anthropic-version": API_VERSION, "authorization": "Bearer " + key,
+         "user-agent": "PoE2-Gear-Scout-Mordecai"}
+    if "fallbacks" in body:
+        h["anthropic-beta"] = FALLBACK_BETA
+    return h
+
+
+# ================================================================ errors
+
+class MordecaiError(Exception):
+    def __init__(self, kind, message, retry_after=None, detail=""):
+        super().__init__(message)
+        self.kind, self.message, self.retry_after, self.detail = kind, message, retry_after, detail
+
+
+MSG = {
+    "auth": "This key was turned off or is wrong. Ask the owner for a new key, then press Disconnect and paste it.",
+    "permission": "This key isn't allowed to use Claude. Ask the owner to check the key's workspace.",
+    "budget": "Your monthly Mordecai budget is used up. Ask the owner to raise it; it starts again next month.",
+    "busy": "Mordecai is busy right now (too many requests). Wait a minute and ask again.",
+    "overloaded": "Anthropic's servers are overloaded right now. Try again in a minute.",
+    "server": "Anthropic had a problem answering. Try again in a minute.",
+    "network": "Couldn't reach Anthropic. Check your internet connection.",
+    "model": "The model set in mordecai_settings.json isn't available. Delete that file to go back to the default.",
+    "too_big": "This conversation got too long. Press New conversation.",
+}
+
+
+def error_from(status, body_text, headers=None):
+    """Map an API error to a plain message (by status, error type and error code, not by message text,
+    except the documented spend-limit message, which has no error code)."""
+    try:
+        doc = json.loads(body_text or "{}")
+    except ValueError:
+        doc = {}
+    err = doc.get("error") if isinstance(doc.get("error"), dict) else {}
+    etype = err.get("type", "")
+    code = ((err.get("details") or {}).get("error_code") or "") if isinstance(err.get("details"), dict) else ""
+    message = err.get("message", "") or ""
+    ra = None
+    try:
+        ra = float((headers or {}).get("retry-after")) if headers and headers.get("retry-after") else None
+    except (TypeError, ValueError):
+        ra = None
+    spend_text = message.startswith(("You have reached your specified API usage limits",
+                                     "You have reached your specified workspace API usage limits"))
+    if code == "enforced_spend_limit_reached" or etype == "billing_error" or status == 402 or spend_text:
+        return MordecaiError("budget", MSG["budget"], detail=message)
+    if status == 401 or etype == "authentication_error":
+        return MordecaiError("auth", MSG["auth"])
+    if status == 403 or etype == "permission_error":
+        return MordecaiError("permission", MSG["permission"], detail=message)
+    if status == 404 or etype == "not_found_error":
+        return MordecaiError("model", MSG["model"], detail=message)
+    if status == 413 or etype == "request_too_large":
+        return MordecaiError("too_big", MSG["too_big"])
+    if status == 429 or etype == "rate_limit_error":
+        msg = MSG["busy"] if not ra else f"Mordecai is busy right now (too many requests). Wait {int(ra + 0.99)} seconds and ask again."
+        return MordecaiError("busy", msg, retry_after=ra, detail=message)
+    if status == 529 or etype == "overloaded_error":
+        return MordecaiError("overloaded", MSG["overloaded"], retry_after=ra)
+    if (status or 0) >= 500 or etype in ("api_error", "timeout_error"):
+        return MordecaiError("server", MSG["server"], retry_after=ra)
+    return MordecaiError("request", f"Anthropic refused the request: {message or etype or status}", detail=message)
+
+
+RETRY_KINDS = ("busy", "overloaded", "server")
+
+
+# ================================================================ streaming (SSE)
+
+def iter_sse(lines):
+    """(event name, data dict) from an iterable of SSE lines (bytes or str)."""
+    event, data = None, []
+    for raw in lines:
+        line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
+        line = line.rstrip("\r\n")
+        if not line:
+            if data:
+                txt = "\n".join(data)
+                try:
+                    yield event or "message", json.loads(txt)
+                except ValueError:
+                    pass
+            event, data = None, []
+            continue
+        if line.startswith(":"):
+            continue
+        field, _, val = line.partition(":")
+        val = val[1:] if val.startswith(" ") else val
+        if field == "event":
+            event = val
+        elif field == "data":
+            data.append(val)
+    if data:
+        try:
+            yield event or "message", json.loads("\n".join(data))
+        except ValueError:
+            pass
+
+
+class Assembler:
+    """Builds the assistant message from stream events and reports progress to `ui` callbacks:
+    text_start(), text(delta), text_end(), tool(name, input), server_tool(name, input)."""
+
+    def __init__(self, ui=None):
+        self.ui = ui or {}
+        self.blocks = {}
+        self.partial = {}
+        self.bad_json = {}             # block index -> raw text that wasn't valid JSON
+        self.model = None
+        self.usage = {}
+        self.stop_reason = None
+        self.stop_details = None
+        self.container = None
+        self.done = False
+
+    def _cb(self, name, *a):
+        f = self.ui.get(name)
+        if f:
+            f(*a)
+
+    def feed(self, event, data):
+        t = data.get("type", event)
+        if t == "message_start":
+            m = data.get("message", {})
+            self.model = m.get("model")
+            self.usage.update(m.get("usage") or {})
+            if isinstance(m.get("container"), dict):
+                self.container = m["container"].get("id")
+        elif t == "content_block_start":
+            i = data["index"]
+            b = dict(data.get("content_block") or {})
+            self.blocks[i] = b
+            if b.get("type") in ("tool_use", "server_tool_use"):
+                self.partial[i] = ""
+            if b.get("type") == "text":
+                self._cb("text_start")
+                if b.get("text"):
+                    self._cb("text", b["text"])
+        elif t == "content_block_delta":
+            i, d = data["index"], data.get("delta") or {}
+            b = self.blocks.setdefault(i, {})
+            dt = d.get("type")
+            if dt == "text_delta":
+                b["text"] = b.get("text", "") + d.get("text", "")
+                self._cb("text", d.get("text", ""))
+            elif dt == "thinking_delta":
+                b["thinking"] = b.get("thinking", "") + d.get("thinking", "")
+            elif dt == "signature_delta":
+                b["signature"] = d.get("signature", "")
+            elif dt == "input_json_delta":
+                self.partial[i] = self.partial.get(i, "") + d.get("partial_json", "")
+            elif dt == "citations_delta":
+                b.setdefault("citations", []).append(d.get("citation"))
+        elif t == "content_block_stop":
+            i = data["index"]
+            b = self.blocks.get(i, {})
+            if i in self.partial:
+                raw = self.partial.pop(i)
+                try:
+                    b["input"] = json.loads(raw) if raw.strip() else {}
+                except ValueError:
+                    b["input"] = {}
+                    self.bad_json[i] = raw
+                if b.get("type") == "tool_use":
+                    self._cb("tool", b.get("name"), b["input"])
+                else:
+                    self._cb("server_tool", b.get("name"), b["input"])
+            if b.get("type") == "text":
+                self._cb("text_end")
+        elif t == "message_delta":
+            d = data.get("delta") or {}
+            if "stop_reason" in d:
+                self.stop_reason = d["stop_reason"]
+            if d.get("stop_details"):
+                self.stop_details = d["stop_details"]
+            if isinstance(d.get("container"), dict):
+                self.container = d["container"].get("id")
+            for k, v in (data.get("usage") or {}).items():
+                if v is not None:
+                    self.usage[k] = v
+        elif t == "message_stop":
+            self.done = True
+        elif t == "error":
+            e = data.get("error") or {}
+            raise error_from(200, json.dumps({"error": e}))
+
+    def content(self):
+        return [self.blocks[i] for i in sorted(self.blocks)]
+
+    def message(self):
+        return {"content": self.content(), "stop_reason": self.stop_reason, "stop_details": self.stop_details,
+                "usage": self.usage, "model": self.model, "container": self.container,
+                "bad_json": {self.blocks[i].get("id"): raw for i, raw in self.bad_json.items()}}
+
+
+# ================================================================ cost
+
+def cost_of(usage, model):
+    p = PRICES.get(model) or PRICES.get(DEFAULT_SETTINGS["model"])
+    u = usage or {}
+    inp = int(u.get("input_tokens") or 0)
+    cw = int(u.get("cache_creation_input_tokens") or 0)
+    cr = int(u.get("cache_read_input_tokens") or 0)
+    out = int(u.get("output_tokens") or 0)
+    searches = int(((u.get("server_tool_use") or {}).get("web_search_requests")) or 0)
+    return (inp * p[0] + cw * p[1] + cr * p[2] + out * p[3]) / 1e6 + searches * WEB_SEARCH_USD
+
+
+# ================================================================ HTTP
+
+def _check_url(url):
+    if url not in ALLOWED_URLS:
+        raise MordecaiError("request", "Mordecai only talks to api.anthropic.com.")
+
+
+def _open(url, key, body, timeout):
+    _check_url(url)
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
+                                 headers=request_headers(key, body), method="POST")
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.HTTPError as e:
+        try:
+            text = e.read().decode("utf-8", "replace")
+        except Exception:
+            text = ""
+        finally:
+            e.close()
+        raise error_from(e.code, text, e.headers) from None
+    except (urllib.error.URLError, OSError) as e:
+        raise MordecaiError("network", MSG["network"], detail=str(e)) from None
+
+
+def test_key(key, settings=None, url=API_URL, timeout=30):
+    """A tiny request (a few tokens) to check the key works. Returns (ok, message)."""
+    key = clean_key(key)
+    if not looks_like_key(key):
+        return False, "That doesn't look like an Anthropic key. Keys start with sk-ant-."
+    s = settings or DEFAULT_SETTINGS
+    body = {"model": s["model"], "max_tokens": 16, "output_config": {"effort": "low"},
+            "messages": [{"role": "user", "content": "Reply with the word OK."}]}
+    try:
+        with _open(url, key, body, timeout) as r:
+            r.read()
+    except MordecaiError as e:
+        return False, e.message
+    return True, f"The key works ({model_name(s['model'])})."
+
+
+# ================================================================ the conversation
+
+class Stopped(Exception):
+    pass
+
+
+class Chat:
+    """One conversation with Mordecai. send() runs on a worker thread; `ui` callbacks are called from it."""
+
+    def __init__(self, gear, get_state, key, app_dir=None, settings=None, session=None, data=None, url=API_URL):
+        self.app_dir = app_dir or APP_DIR
+        self.settings = settings or load_settings(self.app_dir)
+        self.session = session or Session(self.app_dir)
+        self.data = data or GameData(self.app_dir)
+        self.tools = ToolBox(gear, get_state, self.session, self.data, self.app_dir)
+        self.key, self.url = key, url
+        self._stop = threading.Event()
+        self._resp = None
+        self.busy = False
+        self.system = system_prompt(self.data.version())
+
+    # ---------------- stop
+    def stop(self):
+        self._stop.set()
+        r = self._resp
+        if r is not None:
+            try:
+                r.close()
+            except Exception:
+                pass
+
+    # ---------------- history size
+    @staticmethod
+    def _chars(msgs):
+        return len(json.dumps(msgs, ensure_ascii=False))
+
+    def _is_turn_start(self, m):
+        if m.get("role") != "user":
+            return False
+        c = m.get("content")
+        if isinstance(c, str):
+            return True
+        return any(isinstance(b, dict) and b.get("type") == "text" for b in c or [])
+
+    def trim_history(self, extra_chars=0):
+        """Past the token budget: drop the oldest whole turns, drop thinking blocks (they are tied to the
+        exact earlier history), and note what was dropped. Returns the number of turns dropped."""
+        budget = self.settings["history_token_budget"]
+        est = max(self.session.last_input_tokens, (self._chars(self.session.messages) + extra_chars) / 3.2)
+        if est <= budget:
+            return 0
+        msgs = self.session.messages
+        starts = [i for i, m in enumerate(msgs) if self._is_turn_start(m)]
+        if len(starts) <= 2:
+            return 0
+        target = budget * 0.6 * 3.2
+        cut_i, dropped = None, []
+        for n, s in enumerate(starts[1:-1], 1):          # keep at least the last turn (+ the new one)
+            cut_i = s
+            dropped = msgs[:s]
+            if self._chars(msgs[s:]) + extra_chars <= target:
+                break
+        if cut_i is None:
+            return 0
+        topics = []
+        for m in dropped:
+            if self._is_turn_start(m):
+                c = m["content"]
+                t = c if isinstance(c, str) else next((b.get("text", "") for b in c if b.get("type") == "text"), "")
+                t = " ".join(t.split())[:90]
+                if t and not t.startswith("(Earlier"):
+                    topics.append(t)
+        kept = []
+        for m in msgs[cut_i:]:
+            if m["role"] == "assistant" and isinstance(m.get("content"), list):
+                c = [b for b in m["content"] if b.get("type") not in ("thinking", "redacted_thinking")]
+                if not c:
+                    continue
+                m = {"role": "assistant", "content": c}
+            kept.append(m)
+        note = {"type": "text", "text": "(Earlier messages were dropped to keep the conversation small. Earlier "
+                                        "questions: " + "; ".join(topics[-8:]) + ")"}
+        first = kept[0]
+        content = first["content"] if isinstance(first["content"], list) else [{"type": "text", "text": first["content"]}]
+        kept[0] = {"role": "user", "content": [note] + content}
+        self.session.messages = kept
+        self.session.last_input_tokens = 0
+        return len(topics) or 1
+
+    # ---------------- one user turn
+    def user_blocks(self, text, guide_text=None):
+        """The content of a user message: the text, a pasted item with Gear Scout's check, a new guide."""
+        q, item = find_item_text(text)
+        blocks = []
+        if guide_text:
+            blocks.append({"type": "text", "text": guide_text})
+        if item:
+            check, _ = self.tools.run("score_item", {"item_text": item})
+            blocks.append({"type": "text", "text": (q or "What do you think of this item for my build?")})
+            blocks.append({"type": "text", "text": "Item I pasted (PoE2 Ctrl+C text):\n" + item +
+                                                    "\n\nGear Scout's check of it (score_item):\n" + check})
+        elif text.strip():
+            blocks.append({"type": "text", "text": text.strip()})
+        return blocks
+
+    def send(self, blocks, ui=None):
+        """Ask one question. Returns {"stop": reason, "cost": usd, ...}; raises MordecaiError."""
+        ui = ui or {}
+        self._stop.clear()
+        self.busy = True
+        s = self.session
+        try:
+            dropped = self.trim_history(self._chars(blocks))
+            if dropped and ui.get("note"):
+                ui["note"]("Older messages were dropped to keep the conversation cheap.")
+            s.messages.append({"role": "user", "content": blocks})
+            rounds = pauses = 0
+            container = None
+            turn_cost = 0.0
+            while True:
+                body = build_request(self.settings, self.system, s.messages, container)
+                asm = self._stream(body, ui)
+                msg = asm.message()
+                c = cost_of(msg["usage"], msg["model"] or self.settings["model"])
+                turn_cost += c
+                s.cost += c
+                u = msg["usage"]
+                s.tokens["input"] += int(u.get("input_tokens") or 0)
+                s.tokens["output"] += int(u.get("output_tokens") or 0)
+                s.tokens["cache_read"] += int(u.get("cache_read_input_tokens") or 0)
+                s.tokens["cache_write"] += int(u.get("cache_creation_input_tokens") or 0)
+                s.tokens["searches"] += int(((u.get("server_tool_use") or {}).get("web_search_requests")) or 0)
+                s.last_input_tokens = sum(int(u.get(k) or 0) for k in
+                                          ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+                container = msg["container"] or container
+                content = msg["content"]
+                if content:
+                    s.messages.append({"role": "assistant", "content": content})
+                stop = msg["stop_reason"]
+                if stop == "pause_turn" and pauses < MAX_PAUSES and content:
+                    pauses += 1
+                    continue
+                uses = [b for b in content if b.get("type") == "tool_use"]
+                if stop == "tool_use" and uses:
+                    if rounds >= self.settings["max_tool_rounds"]:
+                        s.messages.append({"role": "user", "content": [
+                            {"type": "tool_result", "tool_use_id": b["id"], "is_error": True,
+                             "content": "Tool limit for this question reached. Answer now with what you have."}
+                            for b in uses]})
+                        rounds += 1
+                        if rounds > self.settings["max_tool_rounds"] + 1:
+                            break
+                        continue
+                    results = []
+                    for b in uses:
+                        if self._stop.is_set():
+                            raise Stopped()
+                        raw = msg["bad_json"].get(b.get("id"))
+                        err = None if raw is None else "invalid"
+                        if err is None:
+                            err = validate_input(b["name"], b.get("input"))
+                        if raw is not None:
+                            results.append({"type": "tool_result", "tool_use_id": b["id"], "is_error": True,
+                                            "content": json.dumps({"INVALID_JSON": raw})})
+                            continue
+                        if err:
+                            results.append({"type": "tool_result", "tool_use_id": b["id"], "is_error": True,
+                                            "content": f"Invalid input: {err}"})
+                            continue
+                        text, is_err = self.tools.run(b["name"], b["input"])
+                        r = {"type": "tool_result", "tool_use_id": b["id"], "content": text}
+                        if is_err:
+                            r["is_error"] = True
+                        results.append(r)
+                    s.messages.append({"role": "user", "content": results})
+                    rounds += 1
+                    continue
+                if uses:                         # cut off or declined mid-call: close the calls
+                    s.messages.append({"role": "user", "content": [
+                        {"type": "tool_result", "tool_use_id": b["id"], "is_error": True,
+                         "content": "Not run: the reply was cut off."} for b in uses]})
+                break
+            s.save()
+            return {"stop": stop, "cost": turn_cost, "total_cost": s.cost, "model": msg["model"]}
+        except Stopped:
+            self._finish_stopped()
+            return {"stop": "stopped", "cost": 0.0, "total_cost": s.cost}
+        except MordecaiError:
+            self._drop_dangling()
+            raise
+        finally:
+            self.busy = False
+            self._resp = None
+
+    def _finish_stopped(self, partial_text=""):
+        self._drop_dangling()
+        try:
+            self.session.save()
+        except OSError:
+            pass
+
+    def _drop_dangling(self):
+        """Keep the history valid after an error or Stop: every tool_use answered, ends cleanly."""
+        msgs = self.session.messages
+        if msgs and msgs[-1]["role"] == "assistant":
+            uses = [b for b in msgs[-1]["content"] if b.get("type") == "tool_use"]
+            if uses:
+                msgs.append({"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": b["id"], "is_error": True, "content": "Stopped."}
+                    for b in uses]})
+            elif any(b.get("type") == "server_tool_use" for b in msgs[-1]["content"]):
+                msgs.pop()                       # a paused server-tool turn can't be resumed later
+
+    def _stream(self, body, ui):
+        """POST with streaming; retries busy/overloaded errors before any output arrives."""
+        delays = [2.0, 5.0]
+        attempt = 0
+        while True:
+            if self._stop.is_set():
+                raise Stopped()
+            try:
+                resp = _open(self.url, self.key, body, timeout=120)
+                break
+            except MordecaiError as e:
+                if e.kind not in RETRY_KINDS or attempt >= len(delays):
+                    raise
+                wait = min(e.retry_after or delays[attempt], 10.0)
+                if ui.get("note"):
+                    ui["note"]("Anthropic is busy, trying again...")
+                attempt += 1
+                if self._stop.wait(wait):
+                    raise Stopped()
+        self._resp = resp
+        asm = Assembler(ui)
+        try:
+            for ev, data in iter_sse(resp):
+                if self._stop.is_set():
+                    raise Stopped()
+                asm.feed(ev, data)
+                if asm.done:
+                    break
+        except (OSError, ValueError, AttributeError) as e:
+            if self._stop.is_set():
+                raise Stopped()
+            raise MordecaiError("network", MSG["network"], detail=str(e))
+        finally:
+            try:
+                resp.close()
+            except Exception:
+                pass
+        if self._stop.is_set():
+            raise Stopped()
+        if not asm.done and asm.stop_reason is None:
+            raise MordecaiError("network", "The answer was cut off (connection dropped). Ask again.")
+        return asm

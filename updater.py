@@ -12,7 +12,8 @@ What an update does
    compiles, every .json parses, and the version is newer than the one installed.
 3. Copies over ONLY the files listed in the zip's manifest.json. Per-user files (profile.json,
    gear_scout_save.json, gear_scout_save.<build>.json, prices.json, prices_live_cache.json, icons\,
-   backups, *.bak) are never written or deleted.
+   mordecai_key.json, mordecai_settings.json, mordecai_session.json, backups, *.bak) are never
+   written or deleted.
 4. Every file it replaces is copied to .update_backup\<old version>-<time>\ first. If anything
    fails part way, all replaced files are put back and new files removed (rollback).
 5. Writes README.txt from readme\README_<build>.txt for this copy's build (profile.json).
@@ -44,7 +45,8 @@ MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
 
 # Never written, replaced or deleted by an update, whatever the manifest says.
 PROTECTED_FILES = {"profile.json", "gear_scout_save.json", "prices.json", "prices_live_cache.json",
-                   "trade_stats_cache.json"}
+                   "trade_stats_cache.json",
+                   "mordecai_key.json", "mordecai_settings.json", "mordecai_session.json"}   # Mordecai: key, settings, chat
 PROTECTED_DIRS = {"icons", TMP_DIR_NAME, BACKUP_DIR_NAME, ".git", "__pycache__"}
 PROTECTED_SUFFIXES = (".bak",)
 PROTECTED_SAVE_RE = re.compile(r"^gear_scout_save\.[^/]+\.json$", re.I)
@@ -259,6 +261,8 @@ def is_protected(rel):
     if parts[0] in PROTECTED_DIRS:
         return True
     if rel in PROTECTED_FILES or rel == "README.txt":   # README.txt is written from readme/ below
+        return True
+    if rel.endswith(".tmp") and rel[:-4] in PROTECTED_FILES:   # half-written copies of them
         return True
     if PROTECTED_SAVE_RE.match(rel):                    # gear_scout_save.<build>.json: set-aside saves
         return True
