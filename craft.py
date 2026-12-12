@@ -16,6 +16,10 @@ import os
 import random
 import time
 import re
+import shutil
+import threading
+
+import prices_live
 
 G = None            # the main Gear Scout module (set by init)
 _DATA = None
@@ -105,9 +109,54 @@ CATALYST_MULT_PER_Q = 0.2      # 20% quality = 5x weight for that mod type (poe2
 # ---------------------------------------------------------------- prices
 
 PRICES_FILE = "prices.json"
-# Prices in Exalted Orbs. These are starting guesses (fresh 1.0 economy, ratios from late
-# Early Access). Edit prices.json next to the script; it's created on first run.
+LIVE = True                 # fetch live prices from poe.ninja (tests switch this off)
+LIVE_FIRST_WAIT = 10.0      # seconds the very first analysis waits for live prices (worker thread)
+
+# Settings kept at the top of prices.json. Prices the player sets go in its "overrides" object.
+SETTINGS = {"league": prices_live.LEAGUE_DEFAULT, "exalt_worth_points": 3.0, "White base": 0.2,
+            "catalysts_for_20_quality": 5}
+
+# Offline fallback prices in Exalted Orbs: poe.ninja, Conquerors of Wraeclast, 2026-12-12
+# (1 Divine Orb = 62.5 Exalted Orbs). Live prices replace these whenever poe.ninja can be reached.
+# Marked "guess": not traded on poe.ninja that day. The essence tiers and "Catalyst" are the
+# median of that tier / of all catalysts, used for any name without its own price.
 DEFAULT_PRICES = {
+    "Orb of Transmutation": 0.031, "Greater Orb of Transmutation": 0.35, "Perfect Orb of Transmutation": 4.2,
+    "Orb of Augmentation": 0.024, "Greater Orb of Augmentation": 0.25, "Perfect Orb of Augmentation": 4.7,
+    "Orb of Alchemy": 0.54, "Regal Orb": 0.22, "Greater Regal Orb": 1.3, "Perfect Regal Orb": 6.0,
+    "Exalted Orb": 1.0, "Greater Exalted Orb": 8.6, "Perfect Exalted Orb": 34.0,
+    "Chaos Orb": 3.7, "Greater Chaos Orb": 9.6, "Perfect Chaos Orb": 30.0,
+    "Orb of Annulment": 6.7, "Fracturing Orb": 186.0,
+    "Lesser Essence": 0.95, "Essence": 1.7, "Greater Essence": 0.96, "Perfect Essence": 1.4,
+    "Essence of Hysteria": 62.0, "Essence of Delirium": 6.5, "Essence of Horror": 11.8,
+    "Essence of Insanity": 5.3, "Essence of the Breach": 14.9,
+    "Omen of Sinistral Exaltation": 4.4, "Omen of Dextral Exaltation": 11.6,
+    "Omen of Greater Exaltation": 7.9, "Omen of Homogenising Exaltation": 5.0,               # guess
+    "Omen of Sinistral Coronation": 1.0, "Omen of Dextral Coronation": 1.0,                  # guess
+    "Omen of Homogenising Coronation": 2.0,                                                  # guess
+    "Omen of Whittling": 203.0, "Omen of Sinistral Erasure": 188.0, "Omen of Dextral Erasure": 143.0,
+    "Omen of Greater Annulment": 100.0,                                                      # guess
+    "Omen of Sinistral Annulment": 174.0, "Omen of Dextral Annulment": 188.0,
+    "Omen of Sinistral Alchemy": 2.0, "Omen of Dextral Alchemy": 2.0,                         # guess
+    "Omen of Sinistral Crystallisation": 36.0, "Omen of Dextral Crystallisation": 102.0,
+    "Omen of Catalysing Exaltation": 13.4, "Omen of Light": 155.0,
+    "Omen of Sinistral Necromancy": 28.0, "Omen of Dextral Necromancy": 12.8,
+    "Omen of the Sovereign": 1.9, "Omen of the Liege": 8.5, "Omen of the Blackblooded": 2.2,
+    "Omen of Abyssal Echoes": 76.0,
+    "Blazing Flux": 6.0, "Chilling Flux": 6.9, "Crackling Flux": 5.6, "Void Flux": 6.1,
+    "Runic Alloy": 0.47, "Adaptive Alloy": 1.0, "Protective Alloy": 1.0, "Expansive Alloy": 1.5,
+    "Swift Alloy": 1.4, "Cyclonic Alloy": 1.1, "Prismatic Alloy": 3.2, "Mystic Alloy": 2.5,
+    "Sovereign Alloy": 9.3, "Celestial Alloy": 11.6, "Transcendent Alloy": 12.7,
+    "The Runebinder's Alloy": 6.6, "The Runefather's Alloy": 10.0,
+    "Gnawed Jawbone": 4.4, "Preserved Jawbone": 6.4, "Ancient Jawbone": 65.0,
+    "Gnawed Rib": 1.7, "Preserved Rib": 13.5, "Ancient Rib": 40.0,
+    "Gnawed Collarbone": 2.4, "Preserved Collarbone": 13.4, "Ancient Collarbone": 33.0,
+    "Catalyst": 3.2,
+}
+
+# The defaults shipped before live prices. Only used to move an old prices.json to the new
+# layout: a value that differs from these was set by the player and is kept as an override.
+OLD_DEFAULT_PRICES = {
     "_how_to": ("Prices are in Exalted Orbs. Change any number to match the market. "
                 "exalt_worth_points = how many Gear Scout points one Exalted Orb is worth to you: "
                 "low in the campaign (currency is scarce), higher in maps."),
@@ -145,26 +194,144 @@ DEFAULT_PRICES = {
 _PRICES = None
 
 
+def _num(v):
+    """A price or setting as a float; ValueError for anything that isn't a plain number."""
+    if isinstance(v, bool) or v is None:
+        raise ValueError
+    f = float(v)
+    if f != f or f in (float("inf"), float("-inf")) or f < 0:
+        raise ValueError
+    return f
+
+
+def _write_json(path, doc):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def new_prices_doc(settings=None, overrides=None):
+    doc = dict(SETTINGS)
+    doc.update(settings or {})
+    doc["overrides"] = dict(overrides or {})
+    return doc
+
+
+def load_prices_file(path):
+    """Read prices.json. Returns {"settings", "overrides", "warnings", "notes", "user_league"}.
+    Never overwrites a file it can't read; old-layout files are moved to the new layout
+    (the old file is kept as prices.json.bak)."""
+    warnings = []
+    settings, overrides = dict(SETTINGS), {}
+    notes = []
+    out = {"settings": settings, "overrides": overrides, "warnings": warnings, "notes": notes,
+           "user_league": False}
+    if not os.path.exists(path):
+        try:
+            _write_json(path, new_prices_doc())
+        except Exception:
+            pass
+        return out
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            text = f.read()
+    except Exception:
+        warnings.append(f"Couldn't read {PRICES_FILE}: kept your file, using defaults.")
+        return out
+    try:
+        doc = json.loads(text)
+    except json.JSONDecodeError as e:
+        warnings.append(f"{PRICES_FILE} has an error on line {e.lineno}: kept your file, using defaults.")
+        return out
+    if not isinstance(doc, dict):
+        warnings.append(f"{PRICES_FILE} has an error on line 1 (it should start with {{): "
+                        f"kept your file, using defaults.")
+        return out
+
+    old_layout = "overrides" not in doc
+    raw_over = {}
+    if old_layout:
+        for k, v in doc.items():
+            if k.startswith("_") or k in SETTINGS:
+                continue
+            old = OLD_DEFAULT_PRICES.get(k)
+            try:
+                if old is not None and abs(_num(v) - float(old)) < 1e-9:
+                    continue                       # untouched old default: let live prices win
+            except (TypeError, ValueError):
+                pass
+            raw_over[k] = v
+    else:
+        ov = doc.get("overrides")
+        if isinstance(ov, dict):
+            raw_over.update(ov)
+        elif ov not in (None, ""):
+            warnings.append(f'{PRICES_FILE}: "overrides" should be a list of names and prices in {{ }}; ignored it.')
+        for k, v in doc.items():          # a price typed at the top level counts as an override too
+            if k != "overrides" and k not in SETTINGS and not k.startswith("_"):
+                raw_over[k] = v
+
+    for k, default in SETTINGS.items():
+        if k not in doc:
+            continue
+        v = doc[k]
+        if k == "league":
+            if isinstance(v, str) and v.strip():
+                settings[k] = v.strip()
+            else:
+                warnings.append(f'{PRICES_FILE}: "league" should be a league name in quotes; using {default}.')
+            continue
+        try:
+            settings[k] = _num(v)
+        except (TypeError, ValueError):
+            warnings.append(f'{PRICES_FILE}: "{k}" isn\'t a number; using {default:g}.')
+    for k, v in raw_over.items():
+        try:
+            overrides[k] = _num(v)
+        except (TypeError, ValueError):
+            warnings.append(f'{PRICES_FILE}: the price for "{k}" isn\'t a number; ignored it.')
+    out["user_league"] = settings["league"] != SETTINGS["league"]
+
+    if old_layout:
+        try:
+            shutil.copyfile(path, path + ".bak")
+            keep = {k: doc[k] for k in SETTINGS if k in doc}
+            keep.update({k: settings[k] for k in SETTINGS if k in doc and k != "league"})
+            _write_json(path, new_prices_doc(keep, {k: overrides[k] for k in overrides}))
+            notes.append(f"Moved {PRICES_FILE} to the new layout: {len(overrides)} price(s) you had changed "
+                            f"are kept under \"overrides\" (old file saved as {PRICES_FILE}.bak).")
+        except Exception:
+            pass
+    elif any(k not in doc for k in SETTINGS):
+        try:
+            full = dict(doc)
+            for k, v in SETTINGS.items():
+                full.setdefault(k, v)
+            new = {k: full[k] for k in SETTINGS}
+            new.update({k: v for k, v in full.items() if k not in SETTINGS})
+            _write_json(path, new)
+        except Exception:
+            pass
+    return out
+
+
 def prices():
-    """prices.json merged over the defaults; the file is written (with any new keys) if needed."""
+    """Price state: settings and overrides from prices.json, live prices from poe.ninja."""
     global _PRICES
     if _PRICES is None:
-        path = os.path.join(G.APP_DIR, PRICES_FILE)
-        user = {}
-        try:
-            with open(path, encoding="utf-8") as f:
-                user = json.load(f)
-        except Exception:
-            user = {}
-        merged = dict(DEFAULT_PRICES)
-        merged.update({k: v for k, v in user.items() if not k.startswith("_")})
-        if set(DEFAULT_PRICES) - set(user):
-            try:
-                with open(path, "w", encoding="utf-8") as f:
-                    json.dump(merged, f, indent=2)
-            except Exception:
-                pass
-        _PRICES = merged
+        st = load_prices_file(os.path.join(G.APP_DIR, PRICES_FILE))
+        league = st["settings"]["league"]
+        live, live_age = {}, None
+        if LIVE:
+            prices_live.refresh(G.APP_DIR, league, st["user_league"])
+            live, live_age = prices_live.current(G.APP_DIR, league)
+            if not live and prices_live.busy() and threading.current_thread() is not threading.main_thread():
+                prices_live.wait(LIVE_FIRST_WAIT)        # first run: give the fetch a moment
+                live, live_age = prices_live.current(G.APP_DIR, league)
+        st["live"], st["live_age"] = live, live_age
+        _PRICES = st
     return _PRICES
 
 
@@ -173,23 +340,65 @@ def reload_prices():
     _PRICES = None
 
 
+def setting(name):
+    return prices()["settings"].get(name, SETTINGS.get(name))
+
+
+def _generic_key(name):
+    """The fallback key for a name: an essence tier, or "Catalyst"."""
+    if name.endswith("Catalyst") and name != "Catalyst":
+        return "Catalyst"
+    return prices_live._essence_tier(name)
+
+
 def price(name):
-    """Price of one currency, essence or omen in Exalted Orbs."""
+    """Price of one currency, essence or omen in Exalted Orbs.
+    Order: what you set in prices.json, then live poe.ninja prices, then the built-in defaults."""
     p = prices()
-    if name in p:
-        return float(p[name])
-    if name.endswith("Catalyst"):
-        return float(p.get(name, p["Catalyst"]))
-    if "Essence" in name:
-        for tier in ("Lesser", "Greater", "Perfect"):
-            if name.startswith(tier):
-                return float(p[tier + " Essence"])
-        return float(p["Essence"])
+    over, live = p["overrides"], p["live"]
+    gen = _generic_key(name)
+    if name in over:
+        return over[name]
+    if gen and gen in over:
+        return over[gen]
+    if name in live:
+        return live[name]
+    if name in DEFAULT_PRICES:
+        return float(DEFAULT_PRICES[name])
+    if gen:
+        if gen in live:
+            return live[gen]
+        return float(DEFAULT_PRICES.get(gen, 0.0))
     return 0.0
 
 
 def worth():
-    return float(prices().get("exalt_worth_points", 3.0))
+    return float(setting("exalt_worth_points"))
+
+
+def _ago(sec):
+    m = int(sec // 60)
+    if m < 1:
+        return "just now"
+    if m < 60:
+        return f"{m} min ago"
+    h = m // 60
+    return f"{h} h ago" if h < 48 else f"{h // 24} days ago"
+
+
+def price_source_lines():
+    """[(text, tag)]: where the prices come from and any prices.json problems."""
+    p = prices()
+    n = len(p["overrides"])
+    yours = f"; {n} set by you in {PRICES_FILE}" if n else ""
+    if p["live"] and p["live_age"] is not None:
+        stale = " (couldn't refresh)" if p["live_age"] >= prices_live.MAX_AGE and not prices_live.busy() else ""
+        text = f"Prices: poe.ninja ({p['settings']['league']}), {_ago(p['live_age'])}{stale}{yours}"
+    elif LIVE and prices_live.busy():
+        text = f"Prices: defaults (still fetching live prices){yours}"
+    else:
+        text = f"Prices: defaults (offline){yours}"
+    return [(text, "dim")] + [(w, "bad") for w in p["warnings"]] + [(w, "dim") for w in p.get("notes", [])]
 
 
 def _sgn(v):
@@ -423,25 +632,118 @@ LOCAL_DEF = re.compile(r"(\d+)% increased (armour, evasion and energy shield|arm
                        r"evasion and energy shield|armour|evasion rating|energy shield)", re.I)
 
 
+def _fixed_lines(item):
+    """Every mod line the Gear tab reads that crafting can't change: implicits, runes, enchants,
+    and anything else outside the explicit mods. Works for plain (Ctrl+C) and advanced (Ctrl+Alt+C)
+    copies alike: it's the Gear tab's own mod list minus the explicit lines."""
+    key = "_fixed_lines"
+    if key not in item:
+        explicit = {}
+        for t in (r[0] for r in _raw_explicit_lines(item)):
+            explicit[t] = explicit.get(t, 0) + 1
+        mods = item.get("mods")
+        if mods is None:
+            mods = (G.parse_item(item["raw"]) or {}).get("mods", [])
+        out = []
+        for l in mods:
+            if explicit.get(l):
+                explicit[l] -= 1
+                continue
+            out.append(l)
+        item[key] = out
+    return item[key]
+
+
+QUALITY_RE = re.compile(r"^Quality:\s*\+?(\d+(?:\.\d+)?)%", re.M)
+
+
+def base_quality(item):
+    """Plain item quality (weapons: physical damage, armour: defences). Not catalyst quality."""
+    m = QUALITY_RE.search(item.get("raw", "").replace("\r", ""))
+    return float(m.group(1)) if m else 0.0
+
+
+SPIRIT_INC = re.compile(r"(\d+)% increased spirit", re.I)
+SPIRIT_FLAT = re.compile(r"\+(\d+) to spirit", re.I)
+
+
+def _spirit_base(item):
+    """Base spirit (sceptres): the item's Spirit line with its local spirit mods taken back out."""
+    sp = (item.get("props") or {}).get("Spirit")
+    if not sp:
+        return None
+    total = G.avg_range(sp)
+    lines = item.get("mods") or []
+    inc = sum(float(m.group(1)) for l in lines for m in SPIRIT_INC.finditer(l))
+    flat = sum(float(m.group(1)) for l in lines for m in SPIRIT_FLAT.finditer(l))
+    base = total / (1 + inc / 100) - flat
+    return base if base > 0 else total
+
+
+def _rnd(x):
+    """Round half up, like the game's item numbers."""
+    return int(math.floor(x + 0.5))
+
+
+CALIB_PROPS = (("Armour", "armour"), ("Evasion Rating", "evasion"), ("Energy Shield", "es"))
+
+
+def _calibration(item, base_name):
+    """Factors that make the rebuilt item match the real one's displayed numbers exactly (armour,
+    evasion, energy shield, physical damage, attack speed). They stay 1.0 when the base data and
+    the formulas agree with the game; they only matter if the base table is out of date."""
+    key = ("_calib", base_name)
+    if key not in item:
+        f = {}
+        cur = [r[0] for r in _raw_explicit_lines(item)]
+        it = _synth_raw(item, base_name, cur)
+        props = item.get("props") or {}
+        for prop, k in CALIB_PROPS:
+            if prop in props:
+                a, b = G.avg_range(props[prop]), it["stats"].get(k, 0.0)
+                if a > 0 and b > 0:
+                    f[k] = a / b
+        for prop in ("Physical Damage", "Attacks per Second"):
+            if prop in props and prop in it["props"]:
+                a, b = G.avg_range(props[prop]), G.avg_range(it["props"][prop])
+                if a > 0 and b > 0:
+                    f[prop] = a / b
+        item[key] = {k: v for k, v in f.items() if abs(v - 1.0) > 1e-9}
+    return item[key]
+
+
 def synth(item, base_name, mod_lines):
-    """A parsed-item dict for this base with the given explicit lines (implicits kept)."""
+    """A parsed-item dict for this base with the given explicit lines. Implicits, runes, enchants,
+    quality and base spirit are kept, so the current mods score exactly as on the Gear tab."""
+    it = _synth_raw(item, base_name, mod_lines)
+    for k, v in _calibration(item, base_name).items():
+        if k in it["stats"]:
+            it["stats"][k] *= v
+        elif k in it["props"]:
+            lo_hi = [float(x) * v for x in re.findall(r"\d+(?:\.\d+)?", it["props"][k])]
+            it["props"][k] = "-".join(f"{x:.2f}" for x in lo_hi)
+    return it
+
+
+def _synth_raw(item, base_name, mod_lines):
     base = data()["bases"][base_name]
-    impl = [G.clean_line(l.strip()) for l in item["raw"].split("\n") if re.search(r"\(implicit\)\s*$", l.strip(), re.I)]
-    lines = impl + list(mod_lines)
+    fixed = _fixed_lines(item)
+    lines = list(fixed) + list(mod_lines)
     st = G.stats_from_mods(lines)
     it = {"raw": "synth:" + "|".join(lines), "class": item["class"], "rarity": "Rare", "name": item["name"],
           "base": base_name, "props": {}, "mods": lines, "slot": item["slot"], "stats": st, "corrupted": False}
     p = base.get("p", {})
+    q = base_quality(item)
     # Sovereign Alloy: bigger resistance mods on this item
     mag = sum(float(m.group(1)) for l in mod_lines
               for m in [re.match(r"(\d+)% increased explicit resistance modifier magnitudes", l.strip(), re.I)] if m)
     if mag:
         for e in G.ELEMENTS:
             st["res"][e] *= 1 + mag / 100
-    # local defences on armour pieces
+    # local defences on armour pieces (quality adds to local increased defences)
     if any(k in p for k in ("ar", "ev", "es")):
-        inc = {"ar": 0.0, "ev": 0.0, "es": 0.0}
-        for l in mod_lines:
+        inc = {"ar": q, "ev": q, "es": q}
+        for l in lines:
             for mm in LOCAL_DEF.finditer(l):
                 v, what = float(mm.group(1)), mm.group(2).lower()
                 if "armour" in what:
@@ -450,23 +752,34 @@ def synth(item, base_name, mod_lines):
                     inc["ev"] += v
                 if "energy shield" in what:
                     inc["es"] += v
-        st["armour"] = (p.get("ar", 0) + st.get("armour", 0)) * (1 + inc["ar"] / 100)
-        st["evasion"] = (p.get("ev", 0) + st.get("evasion", 0)) * (1 + inc["ev"] / 100)
-        st["es"] = (p.get("es", 0) + st.get("es", 0)) * (1 + inc["es"] / 100)
-    # local weapon damage (bows etc.)
+        st["armour"] = float(_rnd((p.get("ar", 0) + st.get("armour", 0)) * (1 + inc["ar"] / 100)))
+        st["evasion"] = float(_rnd((p.get("ev", 0) + st.get("evasion", 0)) * (1 + inc["ev"] / 100)))
+        st["es"] = float(_rnd((p.get("es", 0) + st.get("es", 0)) * (1 + inc["es"] / 100)))
+    # base spirit (sceptres); local spirit mods scale it
+    sp = _spirit_base(item)
+    if sp is not None:
+        inc = sum(float(m.group(1)) for l in lines for m in SPIRIT_INC.finditer(l))
+        flat = sum(float(m.group(1)) for l in lines for m in SPIRIT_FLAT.finditer(l))
+        st["spirit"] = float(_rnd((sp + flat) * (1 + inc / 100)))
+        it["props"]["Spirit"] = f"{st['spirit']:.0f}"
+    # local weapon damage (bows etc.); quality adds to local increased physical damage
     if "pd" in p:
         lo, hi = p["pd"]
-        inc_phys = sum(float(m.group(1)) for l in mod_lines for m in re.finditer(r"(\d+)% increased physical damage", l, re.I))
-        speed = sum(float(m.group(1)) for l in mod_lines for m in [re.match(r"(\d+)% increased attack speed$", l.strip(), re.I)] if m)
+        inc_phys = q + sum(float(m.group(1)) for l in lines
+                           for m in re.finditer(r"(\d+)% increased physical damage", l, re.I))
+        speed = sum(float(m.group(1)) for l in lines
+                    for m in [re.match(r"(\d+)% increased attack speed$", l.strip(), re.I)] if m)
         adds = {}
-        for l in mod_lines:
-            m = re.match(r"adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (physical|fire|cold|lightning|chaos) damage$", l.strip(), re.I)
+        for l in lines:
+            m = re.match(r"adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (physical|fire|cold|lightning|chaos) damage$",
+                         l.strip(), re.I)
             if m:
                 k = m.group(3).capitalize()
                 a, b = adds.get(k, (0.0, 0.0))
                 adds[k] = (a + float(m.group(1)), b + float(m.group(2)))
         pa, pb = adds.pop("Physical", (0.0, 0.0))
-        it["props"]["Physical Damage"] = f"{(lo + pa) * (1 + inc_phys / 100):.0f}-{(hi + pb) * (1 + inc_phys / 100):.0f}"
+        it["props"]["Physical Damage"] = (f"{_rnd((lo + pa) * (1 + inc_phys / 100))}-"
+                                          f"{_rnd((hi + pb) * (1 + inc_phys / 100))}")
         for k, (a, b) in adds.items():
             it["props"][f"{k} Damage"] = f"{a:.0f}-{b:.0f}"
         it["props"]["Attacks per Second"] = f"{p.get('aps', 1.2) * (1 + speed / 100):.2f}"
@@ -979,7 +1292,7 @@ def options(rarity, mods, base_name, ilvl, item, ctx):
             opts.append(o)
         # rings and amulets without catalyst quality: catalysts first, then a catalysing exalt
         if kind == "exalt" and not ctx.get("catalyst") and data()["bases"][base_name]["c"] in ("Ring", "Amulet"):
-            n_cat = float(prices().get("catalysts_for_20_quality", 5))
+            n_cat = float(setting("catalysts_for_20_quality"))
             for word, (cat, tag) in CATALYSTS.items():
                 opts.append({"name": f"{cat} x{n_cat:g} (to 20% quality) + Omen of Catalysing Exaltation + {name}",
                              "kind": kind, "min": mn, "fx": {"catalyse": True}, "catalyst": (tag, CATALYST_FULL),
@@ -1114,6 +1427,7 @@ def analyse(item, state):
     out.append(("", None))
     out.append((f"IF YOU CRAFT IT: next step, best value first  (1 Exalted Orb = {G.fmt(w)} points; "
                 f"change in prices.json)", "gold"))
+    out += price_source_lines()
     for opt, r in results[:SHOW_OPTIONS]:
         tag = "good" if r["net"] > 1 and r["better"] >= 0.2 else "bad" if r["net"] < -1 else "mid"
         upg = f"  upgrade {r['upgrade']:.0%}" if now < G.UP_PTS else ""
@@ -1147,7 +1461,8 @@ def analyse(item, state):
     out.append(("", None))
     out.append(("Odds use Krakenbul's patch 0.4 weight sheet; mods new since then use a guessed weight. "
                 "Desecration options assume every eligible mod is equally likely to be offered. "
-                "Prices are guesses until you set them in prices.json. Treat it all as estimates.", "dim"))
+                "Prices come from poe.ninja when it can be reached (set your own under \"overrides\" in prices.json). "
+                "Treat it all as estimates.", "dim"))
     return out
 
 
@@ -1436,7 +1751,7 @@ def potential(item, mods, rarity, base_name, ilvl, scorer, now, results, ctx):
     budget = ROLLOUT_TIME * (0.6 if rarity != "Normal" else 1.0)
     sim = _simulate(mods, rarity, base_name, ilvl, scorer, ctx, allowed, budget, 31)
     fresh = None
-    base_cost = float(prices().get("White base", 0.2))
+    base_cost = float(setting("White base"))
     if rarity != "Normal":
         fresh = _simulate([m for m in mods if False], "Normal", base_name, ilvl, scorer, ctx, set(),
                           ROLLOUT_TIME - budget, 47)
@@ -1485,5 +1800,5 @@ def potential(item, mods, rarity, base_name, ilvl, scorer, now, results, ctx):
     for loss, name, lvl in _ilvl_limits(mods, base_name, ilvl, scorer, now):
         out.append((f"  Item level {ilvl} holds back {name}: the best tier needs item level {lvl} "
                     f"(worth about {G.fmt(loss)} more points).", "mid"))
-    out.append(("  Simulated with your prices.json; luck varies, these are averages.", "dim"))
+    out.append(("  Simulated with the prices below; luck varies, these are averages.", "dim"))
     return out, code

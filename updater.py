@@ -11,7 +11,7 @@ What an update does
 2. Checks it: a valid zip, has poe2_gear_scout.py, version.txt and manifest.json, every .py
    compiles, every .json parses, and the version is newer than the one installed.
 3. Copies over ONLY the files listed in the zip's manifest.json. Per-user files (profile.json,
-   gear_scout_save.json, prices.json, icons\, backups, *.bak) are never written or deleted.
+   gear_scout_save.json, prices.json, prices_live_cache.json, icons\, backups, *.bak) are never written or deleted.
 4. Every file it replaces is copied to .update_backup\<old version>-<time>\ first. If anything
    fails part way, all replaced files are put back and new files removed (rollback).
 5. Writes README.txt from readme\README_<build>.txt for this copy's build (profile.json).
@@ -41,7 +41,7 @@ MAX_ZIP_BYTES = 50 * 1024 * 1024    # the download
 MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
 
 # Never written, replaced or deleted by an update, whatever the manifest says.
-PROTECTED_FILES = {"profile.json", "gear_scout_save.json", "prices.json"}
+PROTECTED_FILES = {"profile.json", "gear_scout_save.json", "prices.json", "prices_live_cache.json"}
 PROTECTED_DIRS = {"icons", TMP_DIR_NAME, BACKUP_DIR_NAME, ".git", "__pycache__"}
 PROTECTED_SUFFIXES = (".bak",)
 

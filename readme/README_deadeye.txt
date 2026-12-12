@@ -121,14 +121,20 @@ it shows each mod's tier and whether it's a prefix or suffix). Gear Scout shows:
 Craft in game, Ctrl+Alt+C again, and it updates. Items copied on the Crafting tab
 are not added to your recent checks.
 
-PRICES (prices.json)
-Costs come from prices.json next to the script, in Exalted Orbs. It's made the first time you
-use the Crafting tab, filled with starting guesses (the 1.0 economy is brand new, so they will
-be off). Open it in Notepad, change any number, save; the next copy uses the new prices.
-"White base" is what a fresh base costs you. "exalt_worth_points" is how many points one Exalted Orb is worth to you. Keep it low (3) in the
-campaign so it won't burn rare currency on small gains; raise it in maps when currency is easier.
+PRICES (live from poe.ninja, plus prices.json)
+Costs are in Exalted Orbs. Gear Scout reads current prices from poe.ninja (the Conquerors of
+Wraeclast trade league) when you use the Crafting tab, keeps them in prices_live_cache.json and
+refreshes them once they are an hour old. The Crafting tab says where its prices came from and
+how old they are. With no internet it uses built-in prices from 2026-12-12.
+To use your own price for something, open prices.json in Notepad and add it under "overrides",
+for example:  "overrides": {"Chaos Orb": 4, "Omen of Light": 120}
+A price you set there always wins over poe.ninja. "league" picks the trade league to price in.
+"White base" is what a fresh base costs you. "exalt_worth_points" is how many points one Exalted
+Orb is worth to you. Keep it low (3) in the campaign so it won't burn rare currency on small
+gains; raise it in maps when currency is easier.
 "catalysts_for_20_quality" is how many catalysts it takes to fill a ring or amulet.
-Each Gear Scout copy has its own prices.json.
+If prices.json has a typo, Gear Scout keeps your file as it is, uses its own prices and tells
+you which line to fix. Each Gear Scout copy has its own prices.json.
 
 WHERE THE ODDS COME FROM
 - Mod pool: 1.0 game data. Mod weights: Krakenbul's patch 0.4 sheet (Prohibited Library); mods new

@@ -11,6 +11,7 @@
   "manifest.json",
   "pob_import.py",
   "poe2_gear_scout.py",
+  "prices_live.py",
   "readme/README_arc.txt",
   "readme/README_deadeye.txt",
   "readme/README_lich.txt",
