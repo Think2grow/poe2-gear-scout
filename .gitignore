@@ -5,3 +5,7 @@ prices.json
 profile.json
 icons/
 .update_tmp/
+.update_backup/
+update_source.local.json
+*.bak
+README.txt

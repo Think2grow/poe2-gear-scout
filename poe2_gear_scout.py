@@ -1189,7 +1189,11 @@ def run_gui():
 
     state = load_state()
     root = tk.Tk()
-    root.title(f"PoE2 Gear Scout v{APP_VERSION}  ·  {PROF['title']}")
+    try:
+        import updater
+    except Exception:
+        updater = None
+    root.title(f"PoE2 Gear Scout v{updater.local_version() if updater else APP_VERSION}  ·  {PROF['title']}")
     root.attributes("-topmost", True)
     root.configure(bg=C_BG)
     root.minsize(420, 420)
@@ -1835,6 +1839,12 @@ def run_gui():
         save_state(state); root.destroy()
 
     root.protocol("WM_DELETE_WINDOW", on_close)
+    if updater:   # Update button + silent startup check (updater.py)
+        try:
+            updater.attach_gui(root, tabbar, button, on_close, {"bg": C_BG, "good": C_GOOD, "gold": C_GOLD,
+                               "head": C_HEAD, "dim": C_DIM, "edge": C_EDGE, "edge_hi": C_EDGE_HI})
+        except Exception:
+            pass
     root.bind("<Configure>", relayout)
     root.update_idletasks(); relayout()
     refresh_all()
