@@ -1,3 +1,6 @@
+1.0.3 - 2026-12-12
+- Updates show up right away instead of after a few minutes.
+
 1.0.2 - 2026-12-12
 - Fixes updating from 1.0.0.
 
