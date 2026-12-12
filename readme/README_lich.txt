@@ -38,9 +38,14 @@ WHILE PLAYING
 - "Clear all" wipes saved gear, recent checks and resistances (asks first).
 
 HOW IT JUDGES (this build)
-- Wand / staff / sceptre and focus: + levels to chaos or all spell skills matter most,
+- Wand / staff and focus: + levels to chaos or all spell skills matter most,
   then spell damage, chaos damage and cast speed. 10%+ better = upgrade.
   A staff is compared against your wand + focus together.
+- Off hand = a focus (energy shield + spell mods), like the guide. A sceptre is only a
+  stopgap until your first focus (the guide drops it in early Act 2): it's flagged as the
+  wrong item type, never shown as an upgrade, and its Spirit isn't scored. Sceptre mods that
+  buff allies or minions don't count for you either. On the Crafting tab a sceptre base
+  says "craft on a focus instead".
 - Bows, crossbows, quivers, quarterstaves, spears, maces: can't be used by this build.
 - Armour and jewellery: life + energy shield + resistances. Resistance counts fully up to
   the target (30% in the campaign, 75% in maps). Never an upgrade if it drops fire, cold

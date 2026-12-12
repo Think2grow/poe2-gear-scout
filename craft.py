@@ -1411,6 +1411,9 @@ def _base_note(base_name, ilvl):
             return (f"Base: {best[0]}{_req(*best)} hits {dps(best[1]) / max(dps(b), 0.1) - 1:.0%} harder "
                     f"before mods and can drop at this item level.", "mid")
         return ("Base: as strong as any base of this type you can get at this level.", "dim")
+    if b["c"] == "Sceptre" and G.PROF.get("offhand_type") == "focus":
+        return (f"Base: a sceptre; {G.PROF['title']} uses a focus in the off hand (energy shield + "
+                f"spell mods), so craft on a focus instead.", "bad")
     want = PREFERRED_DEF.get(G.BUILD)
     if want and any(k in p for k in ("ar", "ev", "es")):
         if want not in p:

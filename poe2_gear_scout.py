@@ -34,10 +34,10 @@ PROFILES = {
     "deadeye": {"title": "Lightning Arrow Deadeye", "weapon": "Bow", "offhand": "Quiver",
                 "es_weight": 0.0, "dead": ["critical", "leech"]},
     "lich": {"title": "ED Contagion Lich", "weapon": "Weapon", "offhand": "Off hand", "elem": "chaos",
-             "es_weight": 0.7, "dead": ["to attacks", "attack speed", "accuracy", "projectile",
+             "offhand_type": "focus", "es_weight": 0.7, "dead": ["to attacks", "attack speed", "accuracy", "projectile",
                                         "critical", "leech", "physical damage"]},
     "arc": {"title": "Arc Sorceress", "weapon": "Weapon", "offhand": "Off hand", "elem": "lightning",
-            "es_weight": 0.7, "dead": ["to attacks", "attack speed", "accuracy", "projectile",
+            "offhand_type": "focus", "es_weight": 0.7, "dead": ["to attacks", "attack speed", "accuracy", "projectile",
                                        "leech", "physical damage", "chaos spell", "chaos damage",
                                        "minion"]},
 }
@@ -65,6 +65,18 @@ if CASTER:
                           "bows": "Unusable", "crossbows": "Unusable", "quivers": "Unusable",
                           "quarterstaves": "Unusable", "spears": "Unusable", "maces": "Unusable",
                           "one hand maces": "Unusable", "two hand maces": "Unusable"})
+
+# Lich and Arc guides hold a focus in the off hand (energy shield + spell mods). A sceptre's
+# Spirit only feeds the early minion/aura setup (DEADRABB1T drops the sceptre for a focus in
+# early Act 2), so for these builds a sceptre is the wrong item type and its Spirit isn't scored.
+WRONG_OFFHAND_NOTE = (f"Wrong item type: {PROF['title']} uses a focus in the off hand (energy shield + spell "
+                      f"mods). A sceptre's Spirit isn't scored; it's only a stopgap until your first focus.")
+
+
+def is_wrong_offhand(item):
+    """True for a sceptre when this build wants a focus in the off hand."""
+    return bool(item and PROF.get("offhand_type") == "focus" and item.get("class", "").lower() == "sceptres")
+
 
 RANGE_RE = re.compile(r"\((-?[\d.]+)-(-?[\d.]+)\)")
 NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")
@@ -125,6 +137,8 @@ def parse_item(text):
     item["stats"] = stats_from_mods(item["mods"])
     if "Spirit" in item["props"]:
         item["stats"]["spirit"] = avg_range(item["props"]["Spirit"])
+        if is_wrong_offhand(item):
+            item["stats"]["spirit"] = 0.0            # see WRONG_OFFHAND_NOTE
     if "Energy Shield" in item["props"]:
         item["stats"]["es"] = avg_range(item["props"]["Energy Shield"])
     if "Armour" in item["props"]:                     # local mods are already in the total
@@ -146,6 +160,9 @@ def avg_range(s):
     return float(nums[0]) if nums else 0.0
 
 
+ALLY_PREFIX = ("allies in your presence", "minions ")   # mods that don't apply to you
+
+
 def stats_from_mods(mods):
     """Turn mod lines into numbers. Every line is kept under a generic key too."""
     st = {"life": 0.0, "res": {e: 0.0 for e in ELEMENTS}, "move": 0.0,
@@ -160,6 +177,10 @@ def stats_from_mods(mods):
         if nums:
             val = (nums[0] + nums[1]) / 2 if key.lower().startswith("adds # to #") and len(nums) >= 2 else nums[0]
             st["generic"][key] = st["generic"].get(key, 0.0) + val
+        if low.startswith(ALLY_PREFIX):   # sceptre mods that buff allies/minions, not you
+            if any(w in low for w in DEAD_STAT_WORDS):
+                st["dead"].append(m)
+            continue
         mm = re.search(r"([+-]?\d+) to maximum life", low)
         if mm:
             st["life"] += float(mm.group(1))
@@ -773,6 +794,8 @@ def _swap_warnings(item, slot, old, pa, pb, res_now, target):
         warn.append(f"Less movement speed ({fmt(item['stats']['move'])}% vs {fmt(old['stats']['move'])}%)")
     if slot == "Belt" and old and charm_slots_of(item) < charm_slots_of(old):
         warn.append(f"Fewer charm slots ({charm_slots_of(item)} vs {charm_slots_of(old)})")
+    if is_wrong_offhand(item):
+        warn.append(WRONG_OFFHAND_NOTE)
     return warn
 
 
@@ -803,6 +826,8 @@ def _mod_changes(item, old, slot):
         text = k.replace("# to #", f"avg {fmt(abs(b_ - a_))}") if "# to #" in k else k.replace("#", fmt(abs(b_ - a_)), 1)
         if any(w in k.lower() for w in DEAD_STAT_WORDS):
             unscored.append(f"{sign} {text}  (useless for this build)")
+        elif k.lower().startswith(ALLY_PREFIX):
+            unscored.append(f"{sign} {text}  (buffs allies or minions, not you)")
         elif scored_dmg.search(k) or (slot == PROF["weapon"] and re.search(r"physical damage|accuracy", k, re.I)):
             detail.append(f"{sign} {text}")
         else:
@@ -915,12 +940,14 @@ def evaluate(item, state):
     warn = _swap_warnings(item, slot, old, pa, pb, res_now, target)
     word = _swap_word(pts, warn)
     out.append(f"{word} ({slot})  {'+' if pts > 0 else ''}{fmt(pts)} points")
-    if word == "SIDEGRADE" and warn and pts >= UP_PTS:
+    if word == "SIDEGRADE" and warn and pts >= UP_PTS and warn != [WRONG_OFFHAND_NOTE]:
         out.append("  (would be an upgrade if you fix the problem below elsewhere)")
     if not old:
         out.append(f"  {eq_slot} is empty in the app: Ctrl+C what you wear there, then Ctrl+V")
     if CASTER and is_two_handed(item):
         out.append("  (a staff replaces both your weapon and off hand)")
+    if is_wrong_offhand(old) and not is_wrong_offhand(item):
+        out.append("  (replaces your sceptre: this build wants a focus in the off hand)")
     if CASTER and slot == PROF["offhand"] and is_two_handed(cur.get(PROF["weapon"])):
         out.append("  (you're using a staff; this needs a one-hand weapon with it)")
     out += ["- " + w for w in warn]
@@ -1215,6 +1242,8 @@ def best_set_lines(state):
             continue
         if old and new["raw"] == old["raw"]:
             out.append((f"{s}: keep current", "dim"))
+            if is_wrong_offhand(old):
+                out.append(("    a sceptre: swap it for a focus as soon as you find one", "mid"))
             continue
         bits = []
         if s == PROF["weapon"]:
@@ -1236,6 +1265,8 @@ def best_set_lines(state):
         out.append((f"{s}: {new['name']}", "good"))
         if bits:
             out.append(("    " + ", ".join(bits), "good"))
+        if is_wrong_offhand(new):
+            out.append(("    a sceptre: swap it for a focus as soon as you find one", "mid"))
     l0, r0 = set_totals(equipped, base)
     l1, r1 = set_totals({s: sel.get(s) for s in SET_SLOTS}, base)
     out.append(("", None))
