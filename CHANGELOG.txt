@@ -1,5 +1,7 @@
 - New Mordecai tab: a build guide you can chat with. Tell it your build, paste a guide or an item, or ask what to take next on the passive tree; it checks PoE2 1.0 data, your gear and your PoB import, and answers one step at a time. Needs a key from the owner.
 - Path of Building import now also reads your allocated passives and skill gems (press Re-import once so Mordecai can see your tree).
+- Unique items: special effects are rated for your build and count in the points; swapping away a
+  build-enabling unique shows the loss. Unrated effects say "Ask Mordecai".
 
 1.0.3 - 2026-12-12
 - Updates show up right away instead of after a few minutes.

@@ -28,8 +28,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Tracked files that players never receive.
-OWNER_ONLY = {"publish.py", "Publish_Update.bat", ".gitignore", "build_essence_data.py", "pob_bases.json", "tools/make_art.py", "assets/social_preview.png", "assets/app_icon.svg",
-              "tools/build_mordecai_data.py", "OWNER_SETUP_MORDECAI.txt"}
+OWNER_ONLY = {"publish.py", "Publish_Update.bat", ".gitignore", "build_essence_data.py", "pob_bases.json", "tools/make_art.py", "tools/build_uniques.py",
+              "assets/social_preview.png", "assets/app_icon.svg", "tools/build_mordecai_data.py", "OWNER_SETUP_MORDECAI.txt"}
 OWNER_ONLY_DIRS = ("tests/",)
 
 # Per-user files that must never be in the public repo.

@@ -1,0 +1,1310 @@
+{
+ "about": "Gear Scout's ratings for unique special effects (lines the points model doesn't score), per build. rating = points (1 point ~ 1 life; 12 = upgrade threshold). verdict: rated (use rating), enabling (build-defining, enabling_points unless a rating is given), useless (0), conflict (negative rating, or conflict_points). 'line' limits an entry to the special line containing that text (numbers ignored); without it the entry covers all of the unique's special lines. Researched 2026-12-12 from 1.0 sources (Conquerors of Wraeclast): maxroll, mobalytics, poe2db.",
+ "enabling_points": 150,
+ "conflict_points": 60,
+ "builds": {
+  "deadeye": {
+   "Beyond Reach": {
+    "verdict": "conflict",
+    "rating": -25,
+    "short": "Reduced attack speed, phys as extra chaos",
+    "reason": "Lightning Arrow converts most phys; speed loss outweighs gain",
+    "source": "https://poe2db.tw/us/Beyond_Reach",
+    "confidence": "low"
+   },
+   "Blackgleam": {
+    "verdict": "useless",
+    "rating": 0,
+    "short": "Pierce ignited enemies, flammability",
+    "reason": "Build rarely ignites",
+    "source": "https://poe2db.tw/us/Blackgleam",
+    "confidence": "medium"
+   },
+   "Blackheart": [
+    {
+     "verdict": "rated",
+     "rating": 15,
+     "line": "chance to Intimidate Enemies",
+     "short": "25% chance to Intimidate on hit",
+     "reason": "Many hits keep enemies Intimidated: 10% more damage taken",
+     "source": "https://poe2db.tw/us/Intimidated",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "useless",
+     "line": "of Armour also applies to Chaos",
+     "short": "Armour applies to chaos damage",
+     "reason": "Evasion build has little armour",
+     "source": "https://poe2db.tw/us/Blackheart",
+     "confidence": "medium"
+    }
+   ],
+   "Cadiro's Gambit": {
+    "verdict": "rated",
+    "rating": 10,
+    "short": "Each arrow gets a random special type",
+    "reason": "Random bonuses; 1.0 rework made it weaker for a non-crit build",
+    "source": "https://poe2db.tw/us/Cadiros_Gambit",
+    "confidence": "low"
+   },
+   "Call of the Brotherhood": [
+    {
+     "verdict": "conflict",
+     "rating": -80,
+     "line": "Lightning Damage Converted to Cold",
+     "short": "Lightning converted to cold",
+     "reason": "Lose lightning scaling, shock and electrocute",
+     "source": "https://poe2db.tw/us/Call_of_the_Brotherhood",
+     "confidence": "high"
+    },
+    {
+     "verdict": "useless",
+     "line": "increased Freeze Buildup",
+     "short": "Increased freeze buildup",
+     "reason": "Freeze is not part of this build",
+     "source": "https://poe2db.tw/us/Call_of_the_Brotherhood",
+     "confidence": "high"
+    }
+   ],
+   "Choir of the Storm": {
+    "verdict": "useless",
+    "rating": 0,
+    "short": "Grants triggered Lightning Bolt",
+    "reason": "Triggers on crit; crit is not scaled here",
+    "source": "https://poe2db.tw/us/Choir_of_the_Storm",
+    "confidence": "medium"
+   },
+   "Darkray Vectors": [
+    {
+     "verdict": "rated",
+     "rating": 10,
+     "line": "+1 to Maximum Frenzy Charges",
+     "short": "+1 maximum Frenzy Charge",
+     "reason": "Deadeye nodes generate and consume Frenzy Charges",
+     "source": "https://poe2db.tw/us/Darkray_Vectors",
+     "confidence": "low"
+    },
+    {
+     "verdict": "rated",
+     "rating": 10,
+     "line": "Movement Speed per Frenzy Charge",
+     "short": "Move speed per Frenzy Charge",
+     "reason": "Faster mapping while charges are up",
+     "source": "https://poe2db.tw/us/Darkray_Vectors",
+     "confidence": "low"
+    }
+   ],
+   "Doryani's Prototype": [
+    {
+     "verdict": "conflict",
+     "rating": -60,
+     "line": "Lightning Resistance does not affect",
+     "short": "Lightning resistance ignored for damage taken",
+     "reason": "Your capped lightning res stops working; evasion build has little armour",
+     "source": "https://poe2db.tw/us/Doryanis_Prototype",
+     "confidence": "high"
+    },
+    {
+     "verdict": "useless",
+     "line": "of Armour also applies to Lightning",
+     "short": "Armour also applies to lightning",
+     "reason": "Evasion build has little armour",
+     "source": "https://poe2db.tw/us/Doryanis_Prototype",
+     "confidence": "medium"
+    }
+   ],
+   "Drillneck": [
+    {
+     "verdict": "rated",
+     "rating": 15,
+     "line": "increased Damage with Hits for each time they have Pierced",
+     "short": "Damage per pierce for projectiles",
+     "reason": "Helps the arrow hit only; beams are not projectiles",
+     "source": "https://poe2db.tw/us/Drillneck",
+     "confidence": "low"
+    },
+    {
+     "verdict": "rated",
+     "rating": 10,
+     "line": "Attack Projectiles Return if they Pierced",
+     "short": "Projectiles return after piercing",
+     "reason": "Extra arrow hits in packs; minor clear gain",
+     "source": "https://poe2db.tw/us/Drillneck",
+     "confidence": "low"
+    }
+   ],
+   "Fairgraves' Curse": {
+    "verdict": "conflict",
+    "rating": -10,
+    "short": "Rain arrows, ignite, less life recovery",
+    "reason": "Lightning Arrow is not a rain skill; reduced recovery hurts",
+    "source": "https://poe2db.tw/us/Fairgraves_Curse",
+    "confidence": "medium"
+   },
+   "Headhunter": {
+    "verdict": "rated",
+    "rating": 90,
+    "short": "Steal rare monster mods for 60s on kill",
+    "reason": "Maxroll 1.0 calls it by far the best mapping belt; big clear and speed boost",
+    "source": "https://maxroll.gg/poe2/build-guides/lightning-arrow-deadeye",
+    "confidence": "high"
+   },
+   "Hyrri's Ire": [
+    {
+     "verdict": "rated",
+     "rating": 40,
+     "line": "Evasion Rating is doubled",
+     "short": "Evasion doubled if not hit recently",
+     "reason": "Strong layer for an evasion build that avoids hits",
+     "source": "https://poe2db.tw/us/Hyrris_Ire",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "rated",
+     "rating": 8,
+     "line": "Immune to Bleeding",
+     "short": "Immune to bleeding",
+     "reason": "Small defensive gain",
+     "source": "https://poe2db.tw/us/Hyrris_Ire",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "useless",
+     "line": "increased Freeze Duration",
+     "short": "Increased freeze duration",
+     "reason": "Build does not freeze",
+     "source": "https://poe2db.tw/us/Hyrris_Ire",
+     "confidence": "medium"
+    }
+   ],
+   "Ironride": {
+    "verdict": "rated",
+    "rating": 20,
+    "short": "No accuracy penalty at distance",
+    "reason": "Bow fights at range; fewer misses on far targets",
+    "source": "https://poe2db.tw/us/Ironride",
+    "confidence": "medium"
+   },
+   "Kaom's Heart": [
+    {
+     "verdict": "conflict",
+     "rating": -100,
+     "line": "You have no Spirit",
+     "short": "You have no Spirit",
+     "reason": "No Heralds or other Spirit skills the build uses",
+     "source": "https://poe2db.tw/us/Kaoms_Heart",
+     "confidence": "high"
+    },
+    {
+     "verdict": "useless",
+     "line": "Intimidate enemies when they Hit you",
+     "short": "Intimidate enemies that hit you",
+     "reason": "Ranged build should rarely be hit",
+     "source": "https://poe2db.tw/us/Kaoms_Heart",
+     "confidence": "medium"
+    }
+   ],
+   "Killjoy": {
+    "verdict": "rated",
+    "rating": 10,
+    "short": "On-kill effects happen twice",
+    "reason": "Doubles mana and life on kill while mapping",
+    "source": "https://poe2db.tw/us/Killjoy",
+    "confidence": "low"
+   },
+   "Kitoko's Current": [
+    {
+     "verdict": "conflict",
+     "rating": -30,
+     "line": "reduced Attack and Cast Speed",
+     "short": "Reduced attack and cast speed",
+     "reason": "Direct loss of damage and clear",
+     "source": "https://poe2db.tw/us/Kitokos_Current",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "rated",
+     "rating": 10,
+     "line": "Contributes to Electrocution Buildup",
+     "short": "Lightning hits build electrocute",
+     "reason": "Helps electrocute bosses; build already lightning",
+     "source": "https://poe2db.tw/us/Kitokos_Current",
+     "confidence": "medium"
+    }
+   ],
+   "Levinstone": {
+    "verdict": "rated",
+    "rating": 25,
+    "short": "Lightning skills chain +1 time",
+    "reason": "Lightning Arrow beams chain; one more chain is good clear",
+    "source": "https://poe2db.tw/us/Levinstone",
+    "confidence": "medium"
+   },
+   "Lioneye's Glare": [
+    {
+     "verdict": "rated",
+     "rating": 60,
+     "line": "Repeatable Attacks with this Bow Repeat",
+     "short": "Repeat attacks +2 times with no enemy nearby",
+     "reason": "Lightning Arrow is Repeatable; up to 3x hits while fighting at range",
+     "source": "https://poe2db.tw/us/Lioneyes_Glare",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "rated",
+     "rating": 10,
+     "line": "Mark Skills have +1 to Limit",
+     "short": "Mark skills +1 limit",
+     "reason": "Two Voltaic Marks up at once; small boss and rare value",
+     "source": "https://poe2db.tw/us/Lioneyes_Glare",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "useless",
+     "line": "metres to Dodge Roll distance if you haven't",
+     "short": "Dodge Roll distance changes",
+     "reason": "Net small mobility change, no damage or defense",
+     "source": "https://poe2db.tw/us/Lioneyes_Glare",
+     "confidence": "high"
+    },
+    {
+     "verdict": "useless",
+     "line": "metre to Dodge Roll distance if you've Dodge Rolled",
+     "short": "Shorter Dodge Roll after rolling",
+     "reason": "Minor drawback that cancels the bonus on repeated rolls",
+     "source": "https://poe2db.tw/us/Lioneyes_Glare",
+     "confidence": "high"
+    }
+   ],
+   "Murkshaft": {
+    "verdict": "useless",
+    "rating": 0,
+    "short": "Poison and a toad skill",
+    "reason": "Build does not scale poison",
+    "source": "https://poe2db.tw/us/Murkshaft",
+    "confidence": "high"
+   },
+   "Original Sin": {
+    "verdict": "conflict",
+    "rating": -100,
+    "short": "All elemental damage converted to chaos",
+    "reason": "Kills lightning scaling and shock for Lightning Arrow",
+    "source": "https://poe2db.tw/us/Original_Sin",
+    "confidence": "high"
+   },
+   "Painter's Servant": {
+    "verdict": "conflict",
+    "rating": -20,
+    "short": "Elemental damage split into fire, cold, lightning",
+    "reason": "Moves two thirds of lightning away; fine for leveling only",
+    "source": "https://poe2db.tw/us/Painters_Servant",
+    "confidence": "low"
+   },
+   "Plaguefinger": [
+    {
+     "verdict": "conflict",
+     "rating": -50,
+     "line": "Cannot inflict Elemental Ailments",
+     "short": "Cannot inflict elemental ailments",
+     "reason": "No shock or electrocute support from ailments",
+     "source": "https://poe2db.tw/us/Plaguefinger",
+     "confidence": "high"
+    },
+    {
+     "verdict": "useless",
+     "line": "chance to Poison on Hit",
+     "short": "Poison effects",
+     "reason": "Build does not scale poison",
+     "source": "https://poe2db.tw/us/Plaguefinger",
+     "confidence": "high"
+    },
+    {
+     "verdict": "useless",
+     "line": "Contributes to Poison Magnitude",
+     "short": "All hit damage adds to poison",
+     "reason": "Build does not scale poison",
+     "source": "https://poe2db.tw/us/Plaguefinger",
+     "confidence": "high"
+    }
+   ],
+   "Queen of the Forest": {
+    "verdict": "rated",
+    "rating": 10,
+    "short": "Move speed from evasion, other MS ignored",
+    "reason": "Good leveling speed for an evasion build; replaces boot MS",
+    "source": "https://poe2db.tw/us/Queen_of_the_Forest",
+    "confidence": "low"
+   },
+   "Slivertongue": {
+    "verdict": "rated",
+    "rating": 40,
+    "short": "Arrows fork, then pierce all",
+    "reason": "More arrow hits per shot means more beams; good clear",
+    "source": "https://poe2db.tw/us/Slivertongue",
+    "confidence": "medium"
+   },
+   "Splinterheart": [
+    {
+     "verdict": "rated",
+     "rating": 40,
+     "line": "Projectiles Split towards",
+     "short": "Projectiles split toward +2 targets",
+     "reason": "Each split arrow hits and fires its own chain beams; strong clear",
+     "source": "https://poe2db.tw/us/Splinterheart",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "rated",
+     "rating": 5,
+     "line": "increased Projectile Speed",
+     "short": "Increased projectile speed",
+     "reason": "Small quality of life for arrows",
+     "source": "https://poe2db.tw/us/Splinterheart",
+     "confidence": "medium"
+    }
+   ],
+   "Surefooted Sigil": {
+    "verdict": "rated",
+    "rating": 5,
+    "short": "+1 metre to Dodge Roll distance",
+    "reason": "Minor mobility; value is in plain stats",
+    "source": "https://poe2db.tw/us/Surefooted_Sigil",
+    "confidence": "medium"
+   },
+   "The Black Insignia": {
+    "verdict": "useless",
+    "rating": 0,
+    "short": "Lose all Tailwind when hit",
+    "reason": "Tailwind already drops on hit; no extra cost",
+    "source": "https://poe2db.tw/us/Gathering_Winds",
+    "confidence": "high"
+   },
+   "The Lethal Draw": {
+    "verdict": "rated",
+    "rating": 10,
+    "short": "Gain life per enemy hit",
+    "reason": "Many hits per shot; modest sustain",
+    "source": "https://poe2db.tw/us/The_Lethal_Draw",
+    "confidence": "medium"
+   },
+   "The Three Dragons": [
+    {
+     "verdict": "conflict",
+     "rating": -40,
+     "line": "Lightning Damage from Hits Contributes to Freeze",
+     "short": "Lightning builds freeze instead of shock",
+     "reason": "Lose shock and its damage boost and synergies",
+     "source": "https://poe2db.tw/us/The_Three_Dragons",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "useless",
+     "line": "Fire Damage from Hits Contributes to Shock",
+     "short": "Fire hits add shock chance",
+     "reason": "Build deals little fire damage",
+     "source": "https://poe2db.tw/us/The_Three_Dragons",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "useless",
+     "line": "Cold Damage from Hits Contributes to Flammability",
+     "short": "Cold hits add ignite instead of chill",
+     "reason": "Ignite is not part of this build",
+     "source": "https://poe2db.tw/us/The_Three_Dragons",
+     "confidence": "medium"
+    }
+   ],
+   "Thief's Torment": [
+    {
+     "verdict": "rated",
+     "rating": 30,
+     "line": "Gain 25 Life per Enemy Hit",
+     "short": "Gain 25 life per enemy hit",
+     "reason": "Lightning Arrow hits many enemies; strong sustain",
+     "source": "https://poe2db.tw/us/Thiefs_Torment",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "rated",
+     "rating": 20,
+     "line": "Gain 15 Mana per Enemy Hit",
+     "short": "Gain 15 mana per enemy hit",
+     "reason": "Fixes the mana problems guides warn about",
+     "source": "https://poe2db.tw/us/Thiefs_Torment",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "conflict",
+     "rating": -40,
+     "line": "Can't use other Rings",
+     "short": "Cannot use other rings",
+     "reason": "Loses a whole ring slot of stats",
+     "source": "https://poe2db.tw/us/Thiefs_Torment",
+     "confidence": "medium"
+    }
+   ],
+   "Thrillsteel": {
+    "verdict": "rated",
+    "rating": 55,
+    "short": "Permanent Onslaught",
+    "reason": "20% skill speed and 10% move speed; 1.0 guides keep it while leveling",
+    "source": "https://poe2db.tw/us/Onslaught",
+    "confidence": "medium"
+   },
+   "Thunderfist": {
+    "verdict": "useless",
+    "rating": 0,
+    "short": "Unarmed melee skill and damage",
+    "reason": "Melee only; does nothing with a bow",
+    "source": "https://poe2db.tw/us/Thunderfist",
+    "confidence": "high"
+   },
+   "Valako's Vice": {
+    "verdict": "useless",
+    "rating": 0,
+    "short": "Fire damage converted to lightning",
+    "reason": "Build has almost no fire damage to convert",
+    "source": "https://poe2db.tw/us/Valakos_Vice",
+    "confidence": "medium"
+   },
+   "Vigilant View": {
+    "verdict": "conflict",
+    "rating": -40,
+    "short": "Maximum chance to evade is 50%",
+    "reason": "Caps the evasion this build stacks",
+    "source": "https://poe2db.tw/us/Vigilant_View",
+    "confidence": "medium"
+   },
+   "Voltaxic Rift": [
+    {
+     "verdict": "conflict",
+     "rating": -80,
+     "line": "Lightning Damage Converted to Chaos",
+     "short": "Lightning converted to chaos",
+     "reason": "Removes lightning scaling the whole build relies on",
+     "source": "https://poe2db.tw/us/Voltaxic_Rift",
+     "confidence": "high"
+    },
+    {
+     "verdict": "useless",
+     "line": "Chaos Damage from Hits also Contributes to Shock",
+     "short": "Chaos hits add shock chance",
+     "reason": "Only patches the shock lost to conversion",
+     "source": "https://poe2db.tw/us/Voltaxic_Rift",
+     "confidence": "high"
+    }
+   ],
+   "Wanderlust": {
+    "verdict": "rated",
+    "rating": 8,
+    "short": "Speed unaffected by slows",
+    "reason": "Small safety and speed gain while mapping",
+    "source": "https://poe2db.tw/us/Wanderlust",
+    "confidence": "medium"
+   },
+   "Whisper of the Brotherhood": {
+    "verdict": "rated",
+    "rating": 10,
+    "short": "Cold damage converted to lightning",
+    "reason": "Cold from Herald of Ice or gear then scales with lightning",
+    "source": "https://poe2db.tw/us/Whisper_of_the_Brotherhood",
+    "confidence": "low"
+   },
+   "Widowhail": {
+    "verdict": "rated",
+    "rating": 60,
+    "short": "Quiver bonuses increased 150-250%",
+    "reason": "Multiplies a good damage quiver; weak base bow limits it later",
+    "source": "https://poe2db.tw/us/Widowhail",
+    "confidence": "low"
+   },
+   "Yoke of Suffering": {
+    "verdict": "rated",
+    "rating": 25,
+    "line": "your Ailments on them",
+    "short": "Enemies take more damage per ailment type",
+    "reason": "Shock plus chill stacks this; 1.0 guide lists it as a damage option",
+    "source": "https://conquestcapped.com/guides/path-of-exile-2/lightning-arrow-deadeye-build/",
+    "confidence": "medium"
+   }
+  },
+  "lich": {
+   "Atziri's Disdain": {
+    "verdict": "enabling",
+    "short": "Life as extra ES; 10% damage bypasses ES",
+    "reason": "Guide's core piece; with Eternal Life the bypass is extra damage mitigation",
+    "source": "https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter-deadrabbit",
+    "confidence": "high"
+   },
+   "Bramblejack": {
+    "verdict": "useless",
+    "short": "No evasion; life regen while surrounded",
+    "reason": "ES build ignores evasion; life cannot change while you have ES",
+    "source": "https://poe2db.tw/us/Lich",
+    "confidence": "high"
+   },
+   "Carrion Call": {
+    "verdict": "useless",
+    "short": "Minion resistances equal yours",
+    "reason": "Build uses no permanent minions in endgame",
+    "source": "https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter-deadrabbit",
+    "confidence": "high"
+   },
+   "Cat O' Nine Tails": {
+    "verdict": "useless",
+    "short": "Life regen when hit; faster life recovery",
+    "reason": "Eternal Life: life cannot change while you have ES",
+    "source": "https://poe2db.tw/us/Lich",
+    "confidence": "high"
+   },
+   "Cursecarver": [
+    {
+     "verdict": "rated",
+     "rating": 25,
+     "line": "Level of Despair Skills",
+     "short": "+4 to Despair level",
+     "reason": "Despair is the build's curse; higher level means more chaos res shred",
+     "source": "https://poe2db.tw/us/Cursecarver",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "useless",
+     "line": "Level of Elemental Weakness Skills",
+     "short": "+4 to Elemental Weakness level",
+     "reason": "Build deals chaos damage, not elemental",
+     "source": "https://poe2db.tw/us/Cursecarver",
+     "confidence": "high"
+    },
+    {
+     "verdict": "useless",
+     "line": "Level of Vulnerability Skills",
+     "short": "+4 to Vulnerability level",
+     "reason": "Physical curse; build deals chaos damage over time",
+     "source": "https://poe2db.tw/us/Cursecarver",
+     "confidence": "high"
+    }
+   ],
+   "Darkness Enthroned": {
+    "verdict": "rated",
+    "rating": 35,
+    "short": "Two boosted augment sockets in a belt",
+    "reason": "Extra rune/talisman slots; a belt option, but guide prefers a rare belt",
+    "source": "https://poe2db.tw/us/Darkness_Enthroned",
+    "confidence": "low"
+   },
+   "Deathrattle": {
+    "verdict": "rated",
+    "rating": 20,
+    "short": "20% chance to start ES recharge on kill",
+    "reason": "Contagion kills packs often, so ES recharge starts often while mapping",
+    "source": "https://poe2db.tw/us/Deathrattle",
+    "confidence": "medium"
+   },
+   "Doedre's Damning": {
+    "verdict": "rated",
+    "rating": 35,
+    "line": "additional Curse",
+    "short": "Apply one additional curse",
+    "reason": "Run a second curse beside Despair for more damage or defense",
+    "source": "https://poe2db.tw/us/Doedres_Damning",
+    "confidence": "medium"
+   },
+   "Doedre's Tenure": {
+    "verdict": "conflict",
+    "rating": -20,
+    "line": "reduced Cast Speed",
+    "short": "Reduced cast speed",
+    "reason": "Guide says cast speed makes ED and Contagion feel good; penalty hurts",
+    "source": "https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter-deadrabbit",
+    "confidence": "medium"
+   },
+   "Earthbound": {
+    "verdict": "rated",
+    "rating": 10,
+    "line": "Lightning Bolt",
+    "short": "Grants Lightning Bolt skill",
+    "reason": "Guide suggests a staff with Lightning Bolt for early campaign only",
+    "source": "https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter-deadrabbit",
+    "confidence": "low"
+   },
+   "Geofri's Sanctuary": {
+    "verdict": "conflict",
+    "rating": -300,
+    "line": "maximum Energy Shield is equal to",
+    "short": "Max ES set to 200-300% of Strength",
+    "reason": "Low Strength Witch would drop from thousands of ES to a few hundred",
+    "source": "https://poe2db.tw/us/Geofris_Sanctuary",
+    "confidence": "high"
+   },
+   "Ghostwrithe": {
+    "verdict": "rated",
+    "rating": 100,
+    "short": "35% of maximum life converted to ES",
+    "reason": "Turns leveling life into ES for an ES build; cheap starter chest",
+    "source": "https://poe2db.tw/us/Ghostwrithe",
+    "confidence": "medium"
+   },
+   "Gloamgown": {
+    "verdict": "conflict",
+    "rating": -100,
+    "short": "Base ES recharge delay is 10 seconds",
+    "reason": "Build relies on fast start of ES recharge; 10s delay is far too slow",
+    "source": "https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter-deadrabbit",
+    "confidence": "medium"
+   },
+   "Headhunter": {
+    "verdict": "rated",
+    "rating": 60,
+    "short": "Gain rare monster mods on kill for 60s",
+    "reason": "Generic mapping power for clear speed and damage; aspirational belt",
+    "source": "https://poe2db.tw/us/Headhunter",
+    "confidence": "medium"
+   },
+   "Immaculate Adherence": {
+    "verdict": "conflict",
+    "rating": -300,
+    "line": "Cannot have Energy Shield",
+    "short": "No ES; ES converted to Divinity",
+    "reason": "Deletes the build's whole ES pool and Eternal Life protection",
+    "source": "https://poe2db.tw/us/Immaculate_Adherence",
+    "confidence": "high"
+   },
+   "Ingenuity": {
+    "verdict": "rated",
+    "rating": 45,
+    "short": "20-30% increased bonuses from both rings",
+    "reason": "Guide names it as an option with well-rolled chaos/cast speed/res rings",
+    "source": "https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter-deadrabbit",
+    "confidence": "medium"
+   },
+   "Kaom's Heart": {
+    "verdict": "conflict",
+    "rating": -100,
+    "line": "You have no Spirit",
+    "short": "You have no Spirit",
+    "reason": "Loses Withering Presence and other spirit skills the guide runs",
+    "source": "https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter-deadrabbit",
+    "confidence": "high"
+   },
+   "Leer Cast": {
+    "verdict": "conflict",
+    "rating": -35,
+    "line": "25% reduced Damage",
+    "short": "25% reduced damage",
+    "reason": "Global damage penalty on a damage over time build",
+    "source": "https://poe2db.tw/us/Leer_Cast",
+    "confidence": "high"
+   },
+   "Liminal Coil": [
+    {
+     "verdict": "conflict",
+     "rating": -60,
+     "line": "Magnitudes of Curses you inflict are zero",
+     "short": "Your curses have zero magnitude",
+     "reason": "Despair would do nothing; loses its chaos resistance shred",
+     "source": "https://poe2db.tw/us/Liminal_Coil",
+     "confidence": "high"
+    },
+    {
+     "verdict": "useless",
+     "line": "Spell Hits Gain",
+     "short": "Extra chaos damage per curse on spell hits",
+     "reason": "Gain as extra does not apply to the ED damage over time debuff",
+     "source": "https://maxroll.gg/poe2/build-guides/essence-drain-lich-build-guide",
+     "confidence": "medium"
+    }
+   ],
+   "Luminous Pace": [
+    {
+     "verdict": "rated",
+     "rating": 40,
+     "line": "faster start of Energy Shield Recharge",
+     "short": "100% faster start of ES recharge",
+     "reason": "Guide values a fast start to ES recharge",
+     "source": "https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter-deadrabbit",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "conflict",
+     "rating": -15,
+     "line": "reduced Energy Shield Recharge Rate",
+     "short": "Reduced ES recharge rate",
+     "reason": "Slower refill of a large ES pool",
+     "source": "https://poe2db.tw/us/Luminous_Pace",
+     "confidence": "medium"
+    }
+   ],
+   "Mask of the Stitched Demon": {
+    "verdict": "conflict",
+    "rating": -300,
+    "line": "Cannot have Energy Shield",
+    "short": "You cannot have energy shield",
+    "reason": "Deletes the build's whole ES pool and Eternal Life protection",
+    "source": "https://poe2db.tw/us/Mask_of_the_Stitched_Demon",
+    "confidence": "high"
+   },
+   "Ming's Heart": [
+    {
+     "verdict": "conflict",
+     "rating": -150,
+     "line": "reduced Global Armour, Evasion and Energy Shield",
+     "short": "30% reduced global ES",
+     "reason": "Large cut to the main defense of a 10K ES build",
+     "source": "https://poe2db.tw/us/Mings_Heart",
+     "confidence": "high"
+    },
+    {
+     "verdict": "conflict",
+     "rating": -30,
+     "line": "reduced maximum Life",
+     "short": "20% reduced maximum life",
+     "reason": "Less life means less ES from Atziri's Disdain",
+     "source": "https://poe2db.tw/us/Mings_Heart",
+     "confidence": "medium"
+    }
+   ],
+   "Original Sin": {
+    "verdict": "useless",
+    "line": "Elemental Damage Converted to Chaos",
+    "short": "All elemental damage converted to chaos",
+    "reason": "Build damage is already chaos; nothing to convert",
+    "source": "https://poe2db.tw/us/Original_Sin",
+    "confidence": "high"
+   },
+   "Seed of Cataclysm": {
+    "verdict": "conflict",
+    "rating": -15,
+    "line": "increased Mana Cost of Skills",
+    "short": "10% increased mana cost",
+    "reason": "Guide lists the build as mana hungry",
+    "source": "https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter-deadrabbit",
+    "confidence": "medium"
+   },
+   "Shackles of the Wretched": {
+    "verdict": "conflict",
+    "rating": -40,
+    "line": "Curses you inflict are reflected back to you",
+    "short": "Your curses are reflected to you",
+    "reason": "Despair would also lower your own chaos resistance",
+    "source": "https://poe2db.tw/us/Shackles_of_the_Wretched",
+    "confidence": "medium"
+   },
+   "Silks of Veneration": {
+    "verdict": "rated",
+    "rating": 50,
+    "line": "Current Energy Shield also grants Elemental Damage reduction",
+    "short": "Current ES grants elemental damage reduction",
+    "reason": "High ES pool turns into extra elemental mitigation",
+    "source": "https://poe2db.tw/us/Silks_of_Veneration",
+    "confidence": "low"
+   },
+   "Soul Tether": {
+    "verdict": "conflict",
+    "rating": -80,
+    "short": "Lose 5% of maximum ES per second",
+    "reason": "Constant ES drain fights the recharge-based ES defense",
+    "source": "https://poe2db.tw/us/Soul_Tether",
+    "confidence": "medium"
+   },
+   "The Burden of Shadows": [
+    {
+     "verdict": "conflict",
+     "rating": -60,
+     "line": "Mana Costs Converted to Life Costs",
+     "short": "Skill mana costs paid with life",
+     "reason": "ES build with mana regen setup; life costs fight Eternal Life",
+     "source": "https://poe2db.tw/us/Lich",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "useless",
+     "line": "Skills Gain 1% of Damage as Chaos Damage",
+     "short": "Gain chaos damage per 3 life cost",
+     "reason": "Gain as extra does not apply to the ED damage over time debuff",
+     "source": "https://maxroll.gg/poe2/build-guides/essence-drain-lich-build-guide",
+     "confidence": "medium"
+    }
+   ],
+   "The Everlasting Gaze": {
+    "verdict": "rated",
+    "rating": 50,
+    "short": "4-6% of maximum mana as extra ES",
+    "reason": "Mana-heavy Lich gets a solid ES boost",
+    "source": "https://poe2db.tw/us/The_Everlasting_Gaze",
+    "confidence": "medium"
+   },
+   "The Wicked Quill": {
+    "verdict": "rated",
+    "rating": 25,
+    "short": "Chaos Bolt skill; spells can inflict Withered",
+    "reason": "Guide wants a Withered wand with Chaos Bolt to stack Withered on bosses",
+    "source": "https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter-deadrabbit",
+    "confidence": "medium"
+   },
+   "Thief's Torment": [
+    {
+     "verdict": "conflict",
+     "rating": -60,
+     "line": "Can't use other Rings",
+     "short": "Cannot use other rings",
+     "reason": "Loses a ring slot for chaos damage, cast speed and res",
+     "source": "https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter-deadrabbit",
+     "confidence": "high"
+    },
+    {
+     "verdict": "useless",
+     "line": "Life per Enemy Hit with Attacks",
+     "short": "Life on attack hit",
+     "reason": "Spell build; life also cannot change while you have ES",
+     "source": "https://poe2db.tw/us/Lich",
+     "confidence": "high"
+    },
+    {
+     "verdict": "useless",
+     "line": "Mana per Enemy Hit with Attacks",
+     "short": "Mana on attack hit",
+     "reason": "Spell build never hits with attacks",
+     "source": "https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter-deadrabbit",
+     "confidence": "high"
+    }
+   ],
+   "Visage of Ayah": {
+    "verdict": "conflict",
+    "rating": -250,
+    "short": "Eldritch Battery: ES converted to mana",
+    "reason": "Removes ES and breaks Eternal Life; only a brief Low Life swap tool",
+    "source": "https://poe2db.tw/us/Eldritch_Battery",
+    "confidence": "high"
+   }
+  },
+  "arc": {
+   "Atziri's Disdain": [
+    {
+     "verdict": "conflict",
+     "rating": -80,
+     "line": "bypasses Energy Shield",
+     "short": "Part of damage taken bypasses ES",
+     "reason": "With Chaos Inoculation, hits leak to 1 life",
+     "source": "https://poe2db.tw/us/Atziris_Disdain",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "useless",
+     "line": "of maximum Life as Extra maximum Energy Shield",
+     "short": "Life added as extra ES",
+     "reason": "Chaos Inoculation sets life to 1, so this adds nothing",
+     "source": "https://poe2db.tw/us/Atziris_Disdain",
+     "confidence": "medium"
+    }
+   ],
+   "Atziri's Splendour": {
+    "verdict": "rated",
+    "rating": 50,
+    "short": "Soul Core bonuses as every armour slot",
+    "reason": "Maxroll min-max body for flat ES and cost efficiency via Soul Cores",
+    "source": "https://maxroll.gg/poe2/build-guides/arc-stormweaver-build-guide",
+    "confidence": "medium"
+   },
+   "Beacon of Azis": {
+    "verdict": "rated",
+    "rating": 60,
+    "short": "Crits ignore monster elemental resistances",
+    "reason": "Crit lightning build; ignores enemy lightning res on crits",
+    "source": "https://poe2db.tw/us/Beacon_of_Azis",
+    "confidence": "medium"
+   },
+   "Blessed Bonds": {
+    "verdict": "rated",
+    "rating": 50,
+    "line": "Inflict Lightning Exposure on Critical Hit",
+    "short": "Lightning Exposure on critical hit",
+    "reason": "Crit Arc applies Lightning Exposure often; more damage",
+    "source": "https://poe2db.tw/us/Blessed_Bonds",
+    "confidence": "medium"
+   },
+   "Byrnabas": {
+    "verdict": "rated",
+    "rating": 20,
+    "line": "Cannot be Shocked",
+    "short": "Cannot be Shocked",
+    "reason": "Removes extra damage taken from Shock",
+    "source": "https://poe2db.tw/us/Byrnabas",
+    "confidence": "medium"
+   },
+   "Call of the Brotherhood": {
+    "verdict": "conflict",
+    "rating": -120,
+    "short": "Converts all lightning damage to cold",
+    "reason": "Turns Arc into cold; loses shock and lightning scaling",
+    "source": "https://poe2db.tw/us/Call_of_the_Brotherhood",
+    "confidence": "high"
+   },
+   "Choir of the Storm": [
+    {
+     "verdict": "rated",
+     "rating": 60,
+     "line": "Critical Hits Ignore Enemy Monster Lightning Resistance",
+     "short": "Crits ignore monster lightning resistance",
+     "reason": "Arc is crit lightning; removes enemy lightning res on most hits",
+     "source": "https://poe2db.tw/us/Choir_of_the_Storm",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "rated",
+     "rating": 10,
+     "line": "Trigger Lightning Bolt Skill on Critical Hit",
+     "short": "Triggers Lightning Bolt on crit",
+     "reason": "Small extra lightning damage from a triggered skill",
+     "source": "https://poe2db.tw/us/Choir_of_the_Storm",
+     "confidence": "low"
+    }
+   ],
+   "Demon Stitcher": {
+    "verdict": "useless",
+    "short": "Sacrifice life for ES on cast",
+    "reason": "No life to sacrifice under Chaos Inoculation",
+    "source": "https://poe2db.tw/us/Demon_Stitcher",
+    "confidence": "medium"
+   },
+   "Doedre's Tenure": {
+    "verdict": "conflict",
+    "rating": -30,
+    "line": "reduced Cast Speed",
+    "short": "Slower casting drawback",
+    "reason": "Cuts Arc casts per second; maxroll still uses it early for the spell damage",
+    "source": "https://maxroll.gg/poe2/build-guides/arc-stormweaver-build-guide",
+    "confidence": "medium"
+   },
+   "Earthbound": {
+    "verdict": "rated",
+    "rating": 15,
+    "short": "Grants Lightning Bolt and Spark triggers",
+    "reason": "Minor extra lightning damage while leveling",
+    "source": "https://poe2db.tw/us/Earthbound",
+    "confidence": "low"
+   },
+   "Effigy of Cruelty": {
+    "verdict": "rated",
+    "rating": 25,
+    "short": "Spell crits apply Critical Weakness",
+    "reason": "Raises crit chance on enemies Arc hits",
+    "source": "https://poe2db.tw/us/Effigy_of_Cruelty",
+    "confidence": "medium"
+   },
+   "Ghostwrithe": {
+    "verdict": "useless",
+    "short": "Converts part of life to ES",
+    "reason": "Build runs Chaos Inoculation; no life to convert",
+    "source": "https://maxroll.gg/poe2/build-guides/arc-stormweaver-build-guide",
+    "confidence": "medium"
+   },
+   "Headhunter": {
+    "verdict": "rated",
+    "rating": 60,
+    "short": "Steal rare monster mods on kill",
+    "reason": "Maxroll lists it for clear speed, damage and safety in juiced maps",
+    "source": "https://maxroll.gg/poe2/build-guides/arc-stormweaver-build-guide",
+    "confidence": "medium"
+   },
+   "Immaculate Adherence": {
+    "verdict": "conflict",
+    "rating": -200,
+    "short": "Cannot have Energy Shield",
+    "reason": "Removes the build's main defense",
+    "source": "https://poe2db.tw/us/Immaculate_Adherence",
+    "confidence": "high"
+   },
+   "Ingenuity": {
+    "verdict": "rated",
+    "rating": 50,
+    "short": "Boosts both rings' bonuses",
+    "reason": "Maxroll optional belt; scales mana and cast speed rings",
+    "source": "https://maxroll.gg/poe2/build-guides/arc-stormweaver-build-guide",
+    "confidence": "medium"
+   },
+   "Innsmouth": {
+    "verdict": "conflict",
+    "rating": -60,
+    "line": "reduced maximum Mana",
+    "short": "25% reduced maximum mana",
+    "reason": "Archmage damage scales with maximum mana",
+    "source": "https://maxroll.gg/poe2/build-guides/arc-stormweaver-build-guide",
+    "confidence": "medium"
+   },
+   "Kitoko's Current": [
+    {
+     "verdict": "conflict",
+     "rating": -35,
+     "line": "reduced Attack and Cast Speed",
+     "short": "Reduced attack and cast speed",
+     "reason": "Fewer Arc casts per second",
+     "source": "https://poe2db.tw/us/Kitokos_Current",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "rated",
+     "rating": 15,
+     "line": "Contributes to Electrocution Buildup",
+     "short": "Lightning hits build Electrocute",
+     "reason": "Extra crowd control from Arc hits",
+     "source": "https://poe2db.tw/us/Kitokos_Current",
+     "confidence": "low"
+    }
+   ],
+   "Leopold's Applause": {
+    "verdict": "rated",
+    "rating": 30,
+    "line": "Penetrate Elemental Resistances down to a minimum",
+    "short": "Penetration can push res down to -50%",
+    "reason": "Pays off with the build's lightning penetration and exposure",
+    "source": "https://poe2db.tw/us/Leopolds_Applause",
+    "confidence": "low"
+   },
+   "Levinstone": {
+    "verdict": "rated",
+    "rating": 50,
+    "line": "Lightning Skills Chain",
+    "short": "Lightning skills chain +1 time",
+    "reason": "Arc chains, so +1 chain adds clear and hits",
+    "source": "https://poe2db.tw/us/Levinstone",
+    "confidence": "medium"
+   },
+   "Luminous Pace": {
+    "verdict": "rated",
+    "rating": 15,
+    "short": "ES recharge starts sooner, recharges slower",
+    "reason": "Net small ES uptime gain; maxroll lists it as an early pick",
+    "source": "https://maxroll.gg/poe2/build-guides/arc-stormweaver-build-guide",
+    "confidence": "medium"
+   },
+   "Maligaro's Virtuosity": {
+    "verdict": "rated",
+    "rating": 40,
+    "short": "Crit damage bonus fixed at 250%",
+    "reason": "Strong for crit Arc unless you already exceed 250%",
+    "source": "https://poe2db.tw/us/Maligaros_Virtuosity",
+    "confidence": "low"
+   },
+   "Mask of the Stitched Demon": {
+    "verdict": "conflict",
+    "rating": -200,
+    "short": "Cannot have ES; regen life per ES",
+    "reason": "Removes ES on an ES build",
+    "source": "https://poe2db.tw/us/Mask_of_the_Stitched_Demon",
+    "confidence": "high"
+   },
+   "Midnight Braid": {
+    "verdict": "rated",
+    "rating": 30,
+    "line": "Recouped as Mana",
+    "short": "Half of damage taken recouped as mana",
+    "reason": "Mana sustain for Archmage costs",
+    "source": "https://poe2db.tw/us/Midnight_Braid",
+    "confidence": "low"
+   },
+   "Mind of the Council": {
+    "verdict": "useless",
+    "short": "Attack mana cost and attack lightning",
+    "reason": "Arc is a spell; attack effects do nothing",
+    "source": "https://poe2db.tw/us/Mind_of_the_Council",
+    "confidence": "high"
+   },
+   "Nascent Hope": {
+    "verdict": "rated",
+    "rating": 15,
+    "line": "Energy Shield Recharge starts on use",
+    "short": "Freeze charm that starts ES recharge",
+    "reason": "Maxroll endgame pick; adds ES recovery on top of freeze immunity",
+    "source": "https://maxroll.gg/poe2/build-guides/arc-stormweaver-build-guide",
+    "confidence": "medium"
+   },
+   "Painter's Servant": {
+    "verdict": "conflict",
+    "rating": -90,
+    "short": "Splits elemental damage into fire/cold/light",
+    "reason": "Converts about two thirds of Arc away from lightning",
+    "source": "https://poe2db.tw/us/Painters_Servant",
+    "confidence": "medium"
+   },
+   "Prayers for Rain": {
+    "verdict": "rated",
+    "rating": 35,
+    "short": "ES recharge not interrupted once started",
+    "reason": "Steadier ES recovery for an ES build; slower start offsets",
+    "source": "https://poe2db.tw/us/Prayers_for_Rain",
+    "confidence": "low"
+   },
+   "Rathpith Globe": {
+    "verdict": "conflict",
+    "rating": -150,
+    "short": "Spells cost life; damage scales with life",
+    "reason": "ES build with Chaos Inoculation has no life to pay or scale",
+    "source": "https://poe2db.tw/us/Rathpith_Globe",
+    "confidence": "medium"
+   },
+   "Rite of Passage": {
+    "verdict": "rated",
+    "rating": 40,
+    "short": "Azmeri spirit buff on rare/unique kill",
+    "reason": "Maxroll aspirational charm; Owl and Stag give ES, damage and speed",
+    "source": "https://maxroll.gg/poe2/build-guides/arc-stormweaver-build-guide",
+    "confidence": "medium"
+   },
+   "Sandstorm Visage": {
+    "verdict": "rated",
+    "rating": 25,
+    "short": "Critical Weakness on enemies in Presence",
+    "reason": "Helps a crit spell build; dex helmet base",
+    "source": "https://poe2db.tw/us/Sandstorm_Visage",
+    "confidence": "low"
+   },
+   "Scold's Bridle": {
+    "verdict": "conflict",
+    "rating": -40,
+    "line": "reduced Cast Speed",
+    "short": "15% reduced cast speed",
+    "reason": "Fewer Arc casts; also hurts with mana costs",
+    "source": "https://poe2db.tw/us/Scolds_Bridle",
+    "confidence": "medium"
+   },
+   "Seed of Cataclysm": [
+    {
+     "verdict": "rated",
+     "rating": 20,
+     "line": "chance for Spell Damage with Critical Hits to be Lucky",
+     "short": "Spell crit damage can be Lucky",
+     "reason": "Some extra crit damage for crit Arc",
+     "source": "https://poe2db.tw/us/Seed_of_Cataclysm",
+     "confidence": "low"
+    },
+    {
+     "verdict": "conflict",
+     "rating": -40,
+     "line": "reduced Critical Spell Damage Bonus per Critical Hit",
+     "short": "Crit damage drops per recent spell crit",
+     "reason": "Arc crits often, so the penalty stacks fast",
+     "source": "https://poe2db.tw/us/Seed_of_Cataclysm",
+     "confidence": "low"
+    },
+    {
+     "verdict": "conflict",
+     "rating": -10,
+     "line": "increased Mana Cost of Skills",
+     "short": "10% increased mana cost",
+     "reason": "Higher costs on a mana-hungry Archmage build",
+     "source": "https://poe2db.tw/us/Seed_of_Cataclysm",
+     "confidence": "low"
+    }
+   ],
+   "Silks of Veneration": {
+    "verdict": "rated",
+    "rating": 50,
+    "line": "Current Energy Shield also grants Elemental Damage reduction",
+    "short": "Current ES gives elemental damage reduction",
+    "reason": "ES build gets elemental damage reduction",
+    "source": "https://poe2db.tw/us/Silks_of_Veneration",
+    "confidence": "low"
+   },
+   "Taryn's Shiver": {
+    "verdict": "useless",
+    "line": "increased Freeze Buildup",
+    "short": "Increased Freeze buildup",
+    "reason": "Arc deals lightning, not cold; no freeze",
+    "source": "https://poe2db.tw/us/Taryns_Shiver",
+    "confidence": "medium"
+   },
+   "The Everlasting Gaze": {
+    "verdict": "rated",
+    "rating": 80,
+    "line": "maximum Mana as Extra maximum Energy Shield",
+    "short": "Part of maximum mana added as ES",
+    "reason": "Mana-stacking Archmage build turns mana into ES",
+    "source": "https://poe2db.tw/us/The_Everlasting_Gaze",
+    "confidence": "low"
+   },
+   "The Three Dragons": {
+    "verdict": "conflict",
+    "rating": -60,
+    "line": "Lightning Damage from Hits Contributes to Freeze Buildup",
+    "short": "Lightning builds Freeze instead of Shock",
+    "reason": "Arc stops shocking; Stormweaver relies on Shock",
+    "source": "https://poe2db.tw/us/The_Three_Dragons",
+    "confidence": "medium"
+   },
+   "Thunderfist": {
+    "verdict": "useless",
+    "short": "Unarmed melee lightning and Crackling Palm",
+    "reason": "Spell caster; unarmed melee effects unused",
+    "source": "https://poe2db.tw/us/Thunderfist",
+    "confidence": "high"
+   },
+   "Ungil's Harmony": {
+    "verdict": "conflict",
+    "rating": -100,
+    "short": "No critical damage bonus",
+    "reason": "Wipes crit damage on a crit build",
+    "source": "https://poe2db.tw/us/Ungils_Harmony",
+    "confidence": "high"
+   },
+   "Valako's Vice": {
+    "verdict": "useless",
+    "short": "Converts fire damage to lightning",
+    "reason": "Arc has no fire damage to convert",
+    "source": "https://poe2db.tw/us/Valakos_Vice",
+    "confidence": "high"
+   },
+   "Veil of the Night": {
+    "verdict": "conflict",
+    "rating": -200,
+    "short": "You have no elemental resistances",
+    "reason": "Takes full elemental damage; fatal in maps",
+    "source": "https://poe2db.tw/us/Veil_of_the_Night",
+    "confidence": "high"
+   },
+   "Visage of Ayah": {
+    "verdict": "rated",
+    "rating": 60,
+    "short": "Grants Eldritch Battery keystone",
+    "reason": "Maxroll takes Eldritch Battery for mana stacking; saves a jewel",
+    "source": "https://maxroll.gg/poe2/build-guides/arc-stormweaver-build-guide",
+    "confidence": "low"
+   },
+   "Voll's Protector": [
+    {
+     "verdict": "conflict",
+     "rating": -60,
+     "line": "reduced maximum Mana",
+     "short": "25% reduced maximum mana",
+     "reason": "Archmage damage scales with maximum mana",
+     "source": "https://maxroll.gg/poe2/build-guides/arc-stormweaver-build-guide",
+     "confidence": "medium"
+    },
+    {
+     "verdict": "rated",
+     "rating": 15,
+     "line": "chance to gain a Power Charge on Critical Hit",
+     "short": "Power Charge on critical hit",
+     "reason": "Crit Arc keeps Power Charges up",
+     "source": "https://poe2db.tw/us/Volls_Protector",
+     "confidence": "low"
+    }
+   ],
+   "Wake of Destruction": {
+    "verdict": "rated",
+    "rating": 15,
+    "line": "Drop Shocked Ground while moving",
+    "short": "Drops Shocked Ground while moving",
+    "reason": "Shocked enemies take more damage; small gain",
+    "source": "https://poe2db.tw/us/Wake_of_Destruction",
+    "confidence": "low"
+   },
+   "Whisper of the Brotherhood": {
+    "verdict": "useless",
+    "short": "Converts cold damage to lightning",
+    "reason": "Arc already deals lightning; nothing to convert",
+    "source": "https://poe2db.tw/us/Whisper_of_the_Brotherhood",
+    "confidence": "high"
+   }
+  }
+ }
+}
