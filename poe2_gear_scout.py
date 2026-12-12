@@ -454,24 +454,8 @@ def equip_slot_for(item, state, which=None):
     if item["slot"] == "Ring":
         if which in ("Ring 1", "Ring 2"):
             return which
-        if "Ring 1" not in state["equipped"]:
-            return "Ring 1"
-        if "Ring 2" not in state["equipped"]:
-            return "Ring 2"
-        cur, trials = trial_sets(item, state)
-        base, target = gear_base_res(state), res_target(state)
-        return max(trials, key=lambda tr: compare_sets(cur, tr[2], base, target)[0])[0]
+        return ring_choice(item, state)["slot"]        # the same ring the verdict tells you to replace
     return item["slot"]
-
-
-def weaker_ring(state):
-    a = parse_item(state["equipped"].get("Ring 1", ""))
-    b = parse_item(state["equipped"].get("Ring 2", ""))
-    if not a:
-        return "Ring 1"
-    if not b:
-        return "Ring 2"
-    return "Ring 1" if defense_score(a["stats"], None, 0) <= defense_score(b["stats"], None, 0) else "Ring 2"
 
 
 # ----------------------------------------------------------------- charms
@@ -777,28 +761,8 @@ def points_breakdown(parts):
     return "Points: " + (", ".join(bits) if bits else "no change")
 
 
-def evaluate(item, state):
-    """Return plain-text verdict lines for a copied item."""
-    out = []
-    slot = item["slot"]
-    if slot == "Charm":
-        return evaluate_charm(item, state)
-    if slot == "Crossbow" and BUILD == "deadeye":
-        return ["NOT AN UPGRADE (Crossbow)", "- Lightning Arrow needs a bow."]
-    if slot == "Unusable":
-        return [f"NOT AN UPGRADE ({item['class']})", f"- {PROF['title']} can't use this weapon type."]
-
-    target = res_target(state)
-    res_now = current_res(state)
-    base = gear_base_res(state)
-    cur, trials = trial_sets(item, state)
-    results = []
-    for label, replaced, t in trials:
-        pts, dmg_pct, pa, pb, parts = compare_sets(cur, t, base, target)
-        results.append((pts, label, replaced, t, dmg_pct, pa, pb, parts))
-    pts, eq_slot, old, t, dmg_pct, pa, pb, parts = max(results, key=lambda r: r[0])
-
-    # hard warnings that change the advice
+def _swap_warnings(item, slot, old, pa, pb, res_now, target):
+    """Hard warnings that change the advice for one swap."""
     warn = []
     if res_now is not None:
         for e in ("Fire", "Cold", "Lightning"):
@@ -809,31 +773,17 @@ def evaluate(item, state):
         warn.append(f"Less movement speed ({fmt(item['stats']['move'])}% vs {fmt(old['stats']['move'])}%)")
     if slot == "Belt" and old and charm_slots_of(item) < charm_slots_of(old):
         warn.append(f"Fewer charm slots ({charm_slots_of(item)} vs {charm_slots_of(old)})")
+    return warn
 
+
+def _swap_word(pts, warn):
     word = verdict_word(pts)
-    if word == "UPGRADE" and warn:
-        word = "SIDEGRADE"
-    where = f"{slot}" if slot != "Ring" else f"Ring, replace {eq_slot}"
-    out.append(f"{word} ({where})  {'+' if pts > 0 else ''}{fmt(pts)} points")
-    if word == "SIDEGRADE" and warn and pts >= UP_PTS:
-        out.append("  (would be an upgrade if you fix the problem below elsewhere)")
-    if slot == "Ring" and len(results) == 2:
-        for r_pts, r_label, r_old, *_ in sorted(results, key=lambda r: r[1]):
-            nm = r_old["name"] if r_old else "empty"
-            out.append(f"  vs {r_label} ({nm}): {'+' if r_pts > 0 else ''}{fmt(r_pts)}  {verdict_word(r_pts)}")
-    if not old and slot != "Ring":
-        out.append(f"  {eq_slot} is empty in the app: Ctrl+C what you wear there, then Ctrl+V")
-    if CASTER and is_two_handed(item):
-        out.append("  (a staff replaces both your weapon and off hand)")
-    if CASTER and slot == PROF["offhand"] and is_two_handed(cur.get(PROF["weapon"])):
-        out.append("  (you're using a staff; this needs a one-hand weapon with it)")
-    out += ["- " + w for w in warn]
-    out += comparison_rows(pa, pb, parts, dmg_pct, res_now is not None)
-    out.append(points_breakdown(parts))
-    if res_now is None:
-        out.append("(set your resistances in the bottom row for exact resistance scoring)")
+    return "SIDEGRADE" if word == "UPGRADE" and warn else word
 
-    # the individual mod changes behind the numbers
+
+def _mod_changes(item, old, slot):
+    """The individual mod changes behind the numbers (new item vs the one it replaces)."""
+    out = []
     old_g = old["stats"]["generic"] if old else {}
     new_g = item["stats"]["generic"]
     shown = re.compile(r"maximum life|resistance|movement speed|maximum energy shield|to spirit|charm slot|"
@@ -863,6 +813,122 @@ def evaluate(item, state):
     if unscored:
         out.append("Other changes:")
         out += unscored
+    return out
+
+
+VERDICT_RANK = {"UPGRADE": 2, "SIDEGRADE": 1, "NOT AN UPGRADE": 0}
+
+
+def ring_context(state):
+    """What ring_choice needs from the state, worked out once: (worn set, base res, target, res now)."""
+    return worn_set(state), gear_base_res(state), res_target(state), current_res(state)
+
+
+def ring_choice(item, state, ctx=None):
+    """Score a ring against each worn ring separately, each as a full-set swap (so resistance
+    caps count for the ring actually removed). Returns {"slot": ring to put it in, "trials": [...]}.
+    Each trial: slot, old (replaced ring or None), pts, dmg_pct, pa, pb, parts, warn, word.
+    An empty ring slot is always the pick (Ring 1 first); otherwise the best verdict, then most points."""
+    cur, base, target, res_now = ctx or ring_context(state)
+    trials = []
+    for label in ("Ring 1", "Ring 2"):
+        old = cur[label]
+        t = dict(cur); t[label] = item
+        pts, dmg_pct, pa, pb, parts = compare_sets(cur, t, base, target)
+        warn = _swap_warnings(item, "Ring", old, pa, pb, res_now, target)
+        trials.append({"slot": label, "old": old, "pts": pts, "dmg_pct": dmg_pct, "pa": pa, "pb": pb,
+                       "parts": parts, "warn": warn, "word": _swap_word(pts, warn)})
+    empty = [tr for tr in trials if tr["old"] is None]
+    pick = empty[0] if empty else max(trials, key=lambda tr: (VERDICT_RANK[tr["word"]], tr["pts"]))
+    return {"slot": pick["slot"], "pick": pick, "trials": trials}
+
+
+def evaluate_ring(item, state):
+    """Ring verdict: one section per worn ring, each with its own swap, table and mod changes."""
+    target, res_now = res_target(state), current_res(state)
+    ch = ring_choice(item, state)
+    pick, trials = ch["pick"], ch["trials"]
+    sign = lambda v: f"{'+' if v > 0 else ''}{fmt(v)}"
+    name = lambda tr: tr["old"]["name"] if tr["old"] else "empty"
+    empties = [tr["slot"] for tr in trials if tr["old"] is None]
+    out = []
+    if pick["old"] is None:
+        out.append(f"{pick['word']} (Ring: goes in empty {pick['slot']})  {sign(pick['pts'])} points")
+        out.append(f"  {pick['slot']} is empty in the app. Ctrl+V saves it there.")
+        if len(empties) == 2:
+            out.append("  Wearing rings already? Ctrl+C each one, then Ctrl+V (Ring 1 / Ring 2 buttons).")
+            trials = [pick]                              # both slots empty: one comparison is enough
+    else:
+        other = next(tr for tr in trials if tr is not pick)
+        if pick["word"] == "UPGRADE":
+            out.append(f"UPGRADE (Ring: replace {pick['slot']})  {sign(pick['pts'])} points")
+            out.append(f"  Replace {pick['slot']} ({name(pick)}), keep {other['slot']} ({name(other)}).")
+        elif pick["word"] == "SIDEGRADE":
+            out.append(f"SIDEGRADE (Ring: best swap is {pick['slot']})  {sign(pick['pts'])} points")
+            if pick["warn"]:
+                out.append(f"  Replacing {pick['slot']} ({name(pick)}) scores best, but see the warning under it.")
+            else:
+                out.append(f"  About even. Replacing {pick['slot']} ({name(pick)}) is the closest call.")
+            out.append(f"  Ctrl+V would replace {pick['slot']}.")
+        else:
+            out.append(f"NOT AN UPGRADE (Ring: keep both)  {sign(pick['pts'])} points")
+            out.append(f"  Worse than both rings. Ctrl+V would replace {pick['slot']}.")
+    for tr in trials:
+        out.append("")
+        out.append(f"vs {tr['slot']} ({name(tr)}): {tr['word']}  {sign(tr['pts'])} points")
+        if tr["word"] == "SIDEGRADE" and tr["warn"] and tr["pts"] >= UP_PTS:
+            out.append("  (would be an upgrade if you fix the problem below elsewhere)")
+        out += ["- " + w for w in tr["warn"]]
+        out += comparison_rows(tr["pa"], tr["pb"], tr["parts"], tr["dmg_pct"], res_now is not None)
+        out.append(points_breakdown(tr["parts"]))
+        out += _mod_changes(item, tr["old"], "Ring")
+    if res_now is None:
+        out.append("")
+        out.append("(set your resistances in the bottom row for exact resistance scoring)")
+    return out
+
+
+def evaluate(item, state):
+    """Return plain-text verdict lines for a copied item."""
+    out = []
+    slot = item["slot"]
+    if slot == "Charm":
+        return evaluate_charm(item, state)
+    if slot == "Ring":
+        return evaluate_ring(item, state)
+    if slot == "Crossbow" and BUILD == "deadeye":
+        return ["NOT AN UPGRADE (Crossbow)", "- Lightning Arrow needs a bow."]
+    if slot == "Unusable":
+        return [f"NOT AN UPGRADE ({item['class']})", f"- {PROF['title']} can't use this weapon type."]
+
+    target = res_target(state)
+    res_now = current_res(state)
+    base = gear_base_res(state)
+    cur, trials = trial_sets(item, state)
+    results = []
+    for label, replaced, t in trials:
+        pts, dmg_pct, pa, pb, parts = compare_sets(cur, t, base, target)
+        results.append((pts, label, replaced, t, dmg_pct, pa, pb, parts))
+    pts, eq_slot, old, t, dmg_pct, pa, pb, parts = max(results, key=lambda r: r[0])
+
+    # hard warnings that change the advice
+    warn = _swap_warnings(item, slot, old, pa, pb, res_now, target)
+    word = _swap_word(pts, warn)
+    out.append(f"{word} ({slot})  {'+' if pts > 0 else ''}{fmt(pts)} points")
+    if word == "SIDEGRADE" and warn and pts >= UP_PTS:
+        out.append("  (would be an upgrade if you fix the problem below elsewhere)")
+    if not old:
+        out.append(f"  {eq_slot} is empty in the app: Ctrl+C what you wear there, then Ctrl+V")
+    if CASTER and is_two_handed(item):
+        out.append("  (a staff replaces both your weapon and off hand)")
+    if CASTER and slot == PROF["offhand"] and is_two_handed(cur.get(PROF["weapon"])):
+        out.append("  (you're using a staff; this needs a one-hand weapon with it)")
+    out += ["- " + w for w in warn]
+    out += comparison_rows(pa, pb, parts, dmg_pct, res_now is not None)
+    out.append(points_breakdown(parts))
+    if res_now is None:
+        out.append("(set your resistances in the bottom row for exact resistance scoring)")
+    out += _mod_changes(item, old, slot)
     return out
 
 
@@ -1038,16 +1104,22 @@ def best_set(state):
     W, O = PROF["weapon"], PROF["offhand"]
 
     def legal(t):
-        if CASTER and is_two_handed(t.get(W)) and t.get(O):
-            return False
-        r1, r2 = t.get("Ring 1"), t.get("Ring 2")
-        return not (r1 and r2 and r1["raw"] == r2["raw"])
+        return not (CASTER and is_two_handed(t.get(W)) and t.get(O))
+
+    # Rings are picked as a pair (see best_ring_pair), never one slot at a time, so the same
+    # ring can't fill both slots and a ring you already wear stays in its own slot.
+    ring_pool = [it for it in (equipped.get("Ring 1"), equipped.get("Ring 2")) if it]
+    worn_raw = {it["raw"] for it in ring_pool}
+    for raw in state.get("history", []):
+        it = parse_item(raw)
+        if it and it["slot"] == "Ring" and raw not in worn_raw and all(c["raw"] != raw for c in ring_pool):
+            ring_pool.append(it)
 
     min_move = equipped["Boots"]["stats"]["move"] if equipped.get("Boots") else 0.0
     for _ in range(8):                                   # improve one slot at a time until stable
         changed = False
         for s in SET_SLOTS:
-            if not cands[s]:
+            if not cands[s] or s in ("Ring 1", "Ring 2"):
                 continue
             best_it, best_v = sel[s], set_points(sel, base, target)
             for it in cands[s]:
@@ -1065,9 +1137,67 @@ def best_set(state):
                 sel[s] = best_it; changed = True
                 if CASTER and s == W and is_two_handed(best_it):
                     sel[O] = None
+        r1, r2 = best_ring_pair(sel, ring_pool, equipped, base, target)
+        if r1 is not sel["Ring 1"] or r2 is not sel["Ring 2"]:
+            sel["Ring 1"], sel["Ring 2"] = r1, r2; changed = True
         if not changed:
             break
     return sel, equipped, base, target
+
+
+RING_SHORTLIST = 8
+RING_EXHAUSTIVE = 30      # up to this many rings, every pair is tried
+
+
+def best_ring_pair(sel, pool, equipped, base, target):
+    """Best two different rings from pool for the rest of set sel, the pair judged on the full set
+    (resistance caps make rings depend on each other). Tries every pair; with a long history, every
+    pair of the strongest few rings, then improves one ring at a time over the whole pool.
+    Returns (Ring 1, Ring 2); a worn ring that is kept stays in the slot it is worn in."""
+    if not pool:
+        return sel.get("Ring 1"), sel.get("Ring 2")
+    rest = dict(sel); rest["Ring 1"] = rest["Ring 2"] = None
+
+    def value(a, b):
+        t = dict(rest); t["Ring 1"], t["Ring 2"] = a, b
+        return set_points(t, base, target)
+
+    if len(pool) == 1:
+        starts = [(pool[0], None)]
+    else:
+        short = pool if len(pool) <= RING_EXHAUSTIVE else \
+            sorted(pool, key=lambda it: -value(it, None))[:RING_SHORTLIST]
+        starts = [(a, b) for n, a in enumerate(short) for b in short[n + 1:]]
+    cur = (sel.get("Ring 1"), sel.get("Ring 2"))
+    best, best_v = cur, value(*cur)
+    for a, b in starts:
+        v = value(a, b)
+        if v > best_v + 0.01:
+            best, best_v = (a, b), v
+    if len(pool) > 1:
+        a, b = best
+        for _ in range(10):                              # one ring at a time, until stable
+            moved = False
+            for side in (0, 1):
+                keep = b if side == 0 else a
+                for c in pool:
+                    if c is keep or c is (a if side == 0 else b):
+                        continue
+                    v = value(c, keep)
+                    if v > best_v + 0.01:
+                        best_v, moved = v, True
+                        if side == 0:
+                            a = c
+                        else:
+                            b = c
+                        keep = b if side == 0 else a
+            if not moved:
+                break
+        best = (a, b)
+    a, b = best
+    if (a is not None and a is equipped.get("Ring 2")) or (b is not None and b is equipped.get("Ring 1")):
+        a, b = b, a                                     # keep worn rings where they are worn
+    return a, b
 
 
 def best_set_lines(state):
@@ -1131,6 +1261,7 @@ def history_lines(state):
     sel, equipped, base, target = best_set(state)
     chosen = {it["raw"] for it in sel.values() if it}
     worn = {r for r in state["equipped"].values()}
+    ring_ctx = ring_context(state)
     groups = {}
     for raw in state.get("history", []):
         it = parse_item(raw)
@@ -1147,6 +1278,7 @@ def history_lines(state):
             mark = "WEARING " if it["raw"] in worn else ("BEST    " if it["raw"] in chosen else "        ")
             extra = (f"  score {fmt(weapon_score(it))}" if slot == PROF["weapon"]
                      else f"  {charm_info(it)['trigger'][:28]}" if slot == "Charm"
+                     else ring_note(it, state, ring_ctx) if slot == "Ring" and it["raw"] not in worn
                      else f"  life {fmt(it['stats']['life'])}")
             tag = "dim" if it["raw"] in worn else "good" if it["raw"] in chosen else "dim"
             if slot == "Crossbow":
@@ -1155,9 +1287,20 @@ def history_lines(state):
     return out
 
 
+def ring_note(item, state, ctx=None):
+    """Short note for a ring in Recent checks: which worn ring it beats, and by how much."""
+    pick = ring_choice(item, state, ctx)["pick"]
+    if pick["old"] is None:
+        return f"  fills empty {pick['slot']}"
+    if pick["pts"] >= 0.5:
+        return f"  beats {pick['slot']} by +{pick['pts']:.0f}"
+    return f"  beats neither ({pick['pts']:+.0f})"
+
+
 def verdict_tag(line):
-    if line.startswith("  vs "):
-        return "good" if line.endswith("  UPGRADE") else "bad" if line.endswith("NOT AN UPGRADE") else "mid"
+    if line.startswith("vs Ring"):
+        word = line.split("): ", 1)[-1]
+        return "bad" if word.startswith("NOT AN UPGRADE") else "good" if word.startswith("UPGRADE") else "mid"
     if line.startswith("UPGRADE"):
         return "good"
     if line.startswith("SIDEGRADE"):
@@ -1237,6 +1380,7 @@ def run_gui():
             t.tag_config(name, foreground=fg)
         t.tag_config("head", foreground=C_HEAD, font=F_HEAD)
         t.tag_config("big", font=F_TITLE)
+        t.tag_config("sect", font=F_HEAD)
         t.tag_config("center", justify="center")
         t.tag_config("table", tabs=(150, "right", 215, "right", 285, "right"), wrap="none",
                      lmargin1=6, spacing1=0, spacing3=0)
@@ -1430,6 +1574,9 @@ def run_gui():
                 body.insert("end", l + "\n", ("dim",))
                 continue
             tag = verdict_tag(l)
+            if l.startswith("vs Ring"):                   # one section per worn ring
+                body.insert("end", l + "\n", (tag, "sect"))
+                continue
             if i == 0 and tag in ("good", "mid", "bad"):
                 head, _, detail = l.partition("  ")
                 body.insert("end", head + "\n", (tag, "big"))

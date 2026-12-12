@@ -24,6 +24,9 @@ FIRST TIME (about 2 minutes)
 
 WHILE PLAYING
 - Hover any item, Ctrl+C: Gear Scout says UPGRADE, SIDEGRADE or NOT AN UPGRADE and why.
+- Rings: a copied ring is compared with Ring 1 and Ring 2 separately (each with its own
+  table and mod changes). The top line says which ring to replace, or to keep both, and
+  Ctrl+V replaces that ring. Recent checks say which ring each one beats and by how much.
 - Equip something new: Ctrl+C it, then Ctrl+V (only works while the game window is active;
   pasting into in-game chat with Ctrl+V also triggers it).
 - Beat an act boss: press "Act done" (applies the -10% elemental resistance penalty).
