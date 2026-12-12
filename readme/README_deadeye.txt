@@ -1,5 +1,17 @@
 PoE2 Gear Scout (Lightning Arrow Deadeye)
 
+INSTALL (first time only)
+1. Download the zip: https://github.com/Think2grow/poe2-gear-scout/archive/refs/heads/main.zip
+2. Extract it to a folder of your own, e.g. Documents\Gear Scout.
+3. In that folder, create a file named profile.json (not needed for Deadeye; it is the default)
+4. Double-click Start_Gear_Scout.bat.
+
+UPDATES
+The button at the top right says "Update available (x.y.z)" when there is a new version.
+Click it, read what's new, press Yes. Gear Scout updates itself and restarts.
+Your saved gear, recent checks, prices, build choice and item pictures are never touched.
+If anything goes wrong, nothing is changed. Old files are kept in .update_backup.
+
 START
 Double-click Start_Gear_Scout.bat. A small window stays on top of the game.
 (Needs Python. If the .bat says it's missing: run  winget install Python.Python.3.12  then try again.)
