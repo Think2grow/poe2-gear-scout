@@ -2331,12 +2331,13 @@ def run_gui():
     if mordecai_tab:
         tab_btns["mordecai"] = button(tabbar, " Mordecai", lambda: switch("mordecai"), img=G["mordecai"])
 
-        def ask_mordecai(item_text, question=None):     # other parts of the app hand Mordecai a question
+        def _mordecai_hook(item_text, question=None):   # other parts of the app hand Mordecai a question
             switch("mordecai")
             mordecai_tab.ask_about(item_text, question)
+            return True
         this = sys.modules[__name__]
         if hasattr(this, "MORDECAI_HOOK"):
-            this.MORDECAI_HOOK = ask_mordecai
+            this.MORDECAI_HOOK = _mordecai_hook
     for b in tab_btns.values():
         b.unbind("<Leave>")
     switch("gear")
