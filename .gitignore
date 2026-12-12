@@ -4,6 +4,8 @@ gear_scout_save.json
 prices.json
 prices_live_cache.json
 prices_live_cache.json.tmp
+trade_stats_cache.json
+trade_stats_cache.json.tmp
 prices.json.tmp
 profile.json
 icons/

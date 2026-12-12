@@ -43,7 +43,8 @@ MAX_ZIP_BYTES = 50 * 1024 * 1024    # the download
 MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
 
 # Never written, replaced or deleted by an update, whatever the manifest says.
-PROTECTED_FILES = {"profile.json", "gear_scout_save.json", "prices.json", "prices_live_cache.json"}
+PROTECTED_FILES = {"profile.json", "gear_scout_save.json", "prices.json", "prices_live_cache.json",
+                   "trade_stats_cache.json"}
 PROTECTED_DIRS = {"icons", TMP_DIR_NAME, BACKUP_DIR_NAME, ".git", "__pycache__"}
 PROTECTED_SUFFIXES = (".bak",)
 PROTECTED_SAVE_RE = re.compile(r"^gear_scout_save\.[^/]+\.json$", re.I)

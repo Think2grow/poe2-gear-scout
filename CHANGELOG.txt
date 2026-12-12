@@ -1,2 +1,12 @@
+- Find upgrade on trade: a button under Item check and a right-click menu on every gear slot search the
+  official trade site for an upgrade to that slot and open the results in your browser. The search uses the
+  stats worth the most to your build, with minimums set so that a match beats what you wear; it keeps
+  resistances you'd fall short of and (Deadeye boots) your movement speed. Cheapest first, wearable at your level.
+- Crafting tab: "Find a base on trade" when the advice is to start fresh or a better base exists.
+- Right-clicking a slot on the gear picture now opens a small menu (find upgrade on trade, unequip).
+- Trade searches carry nothing about you (no login, no cookies), wait at least 5 seconds between searches
+  and follow the trade site's rate limits. The trade stat list is cached in trade_stats_cache.json (weekly).
+- Trade search method from Exiled Exchange 2 (MIT); see THIRD_PARTY_NOTICES.txt.
+
 1.0.0 - 2026-12-12
 - First shared release with the Update button.

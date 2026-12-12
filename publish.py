@@ -32,7 +32,7 @@ OWNER_ONLY = {"publish.py", "Publish_Update.bat", ".gitignore", "build_essence_d
 OWNER_ONLY_DIRS = ("tests/",)
 
 # Per-user files that must never be in the public repo.
-USER_FILES = {"profile.json", "gear_scout_save.json", "prices.json"}
+USER_FILES = {"profile.json", "gear_scout_save.json", "prices.json", "trade_stats_cache.json"}
 USER_DIRS = ("icons/", ".update_tmp/", ".update_backup/")
 
 # Things that must never be published. Patterns are split up so this file doesn't flag itself.

@@ -36,7 +36,7 @@ WHILE PLAYING
   hold something better; click it to compare.
 - Charms: save your belt first (it sets how many charm slots you have), then Ctrl+C / Ctrl+V
   each charm. A charm with the same trigger replaces the old one. Right-click any slot in
-  the gear picture to unequip it.
+  the gear picture to unequip it (or to find an upgrade for it on trade).
 - "Clear all" wipes saved gear, recent checks and resistances (asks first).
 
 HOW IT JUDGES (this build)
@@ -60,6 +60,26 @@ GUIDE'S OWN VENDOR SEARCH (paste into the vendor search box)
   (spell skill levels, cast speed, movement speed, life)
 
 It only reads the clipboard. It never presses keys or clicks in the game.
+
+FIND UPGRADE ON TRADE
+Press "Find upgrade on trade" under Item check (it searches for the slot of the item shown), or
+right-click a slot in the gear picture and pick "Find upgrade for <slot> on trade". Gear Scout
+works out what to search for, shows a short line saying what it asked for, and opens the
+official trade site in your browser, cheapest first.
+- It searches for the stats worth the most to the ED Contagion Lich in that slot, scored the same way as the
+  gear check (e.g. a focus: energy shield, + levels to spell skills, spell damage, cast speed).
+- Minimums are set so that a listing that matches beats what you wear by the upgrade margin.
+  Usually it asks for 3 of up to 6 stats, so different mixes of good mods all show up.
+- If you'd fall 5% or more below your resistance target without the worn item, that
+  resistance is required.
+- Only items you can wear at your level (from your Path of Building import), not uniques,
+  sellers who are online or offer instant buyout.
+- On the Crafting tab, when WORTH CRAFTING? says start fresh or names a better base, the
+  "Find a base on trade" button looks for a white or magic one at the item level you need.
+It only sends the search itself (item type, stats, level) to www.pathofexile.com: no login, no
+cookies, nothing about you. It searches once per click and never more than once every 5
+seconds; if the trade site is limiting searches it says how many seconds to wait. The trade
+site's stat list is kept in trade_stats_cache.json and refreshed once a week.
 
 PATH OF BUILDING IMPORT
 Paste your PoB link (pobb.in, poe.ninja, Maxroll, pob.codes, poe2db, pastebin, rentry) or the export

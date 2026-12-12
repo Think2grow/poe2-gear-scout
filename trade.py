@@ -1,0 +1,866 @@
+"""
+Find an upgrade on the official Path of Exile 2 trade site.
+
+How it works (the method of Exiled Exchange 2, https://github.com/Kvan7/Exiled-Exchange-2, MIT,
+see THIRD_PARTY_NOTICES.txt): every mod text is matched to the trade site's own stat id from
+/api/trade2/data/stats, a search is POSTed to /api/trade2/search/poe2/<league>, and the results
+page https://www.pathofexile.com/trade2/search/poe2/<league>/<query id> is opened in the browser.
+
+What is searched for comes from Gear Scout's own value model: every mod that can roll on the slot
+is scored the way the Gear tab scores items (craft.Scorer swaps a rebuilt item into the worn set),
+and the stats worth the most points to this build go into the search, with minimums set so that a
+listing that matches beats what is worn. See build_upgrade_plan.
+
+Network rules:
+- HTTPS to www.pathofexile.com only, User-Agent "PoE2-Gear-Scout", nothing about the player
+  (no login, no cookies, no POESESSID, no account or character names).
+- One search per click, never more often than MIN_GAP seconds, and the trade site's own
+  X-Rate-Limit-* / Retry-After headers are obeyed (RateLimited says how long to wait).
+- The stat list is cached in trade_stats_cache.json and refreshed once a week.
+- Every call has a timeout. Nothing here touches Tk: the GUI runs it on a worker thread.
+"""
+import json
+import math
+import os
+import re
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HOST = "www.pathofexile.com"
+STATS_URL = f"https://{HOST}/api/trade2/data/stats"
+SEARCH_URL = f"https://{HOST}/api/trade2/search/poe2/{{league}}"
+RESULTS_URL = f"https://{HOST}/trade2/search/poe2/{{league}}/{{id}}"
+USER_AGENT = "PoE2-Gear-Scout"
+TIMEOUT = 10                       # seconds per request
+CACHE_FILE = "trade_stats_cache.json"
+STATS_MAX_AGE = 7 * 86400          # refresh the stat list once a week
+MIN_GAP = 5.0                      # at most one search per 5 s from this app (EE2's default rule)
+KEEP_GROUPS = ("pseudo", "explicit")
+
+# ---------------------------------------------------------------- errors
+
+
+class TradeError(Exception):
+    pass
+
+
+class RateLimited(TradeError):
+    def __init__(self, wait):
+        self.wait = max(1, int(math.ceil(wait)))
+        super().__init__(f"Trade site is rate limiting, try again in {self.wait} s")
+
+
+# ---------------------------------------------------------------- stat ids
+
+def norm_text(text):
+    """'+(5-8)% to Fire Resistance' / '+#% to Fire Resistance' -> '#% to fire resistance'."""
+    t = re.sub(r"\((-?\d+(?:\.\d+)?)\s*[-—–]\s*(-?\d+(?:\.\d+)?)\)", "#", text)
+    t = re.sub(r"-?\d+(?:\.\d+)?", "#", t)
+    t = t.replace("+#", "#")
+    return re.sub(r"\s+", " ", t).strip().lower()
+
+
+class StatIndex:
+    """Trade stat ids by normalized text. Built from the /data/stats response (or its cache)."""
+
+    def __init__(self, doc):
+        self.texts = {}
+        self.by_text = {}             # (group, text, local) -> id
+        for grp in (doc or {}).get("result", []):
+            gid = grp.get("id")
+            if gid not in KEEP_GROUPS:
+                continue
+            for e in grp.get("entries", []):
+                sid, text = e.get("id"), e.get("text")
+                if not sid or not text:
+                    continue
+                self.texts[sid] = text
+                t = norm_text(text)
+                local = t.endswith(" (local)")
+                if local:
+                    t = t[: -len(" (local)")]
+                self.by_text.setdefault((gid, t, local), sid)
+
+    def __len__(self):
+        return len(self.texts)
+
+    def has(self, sid):
+        return sid in self.texts
+
+    def explicit(self, line, local=False):
+        """Explicit stat id for one mod line, or None. local: prefer the '(Local)' variant
+        (armour and weapon mods that change the item's own numbers)."""
+        t = norm_text(line)
+        for cand in (t, t.replace("% reduced ", "% increased ").replace(" reduced ", " increased ")):
+            order = (True, False) if local else (False, True)
+            for loc in order:
+                sid = self.by_text.get(("explicit", cand, loc))
+                if sid:
+                    return sid
+        return None
+
+
+# Mod line (normalized) -> pseudo stat. Pseudo stats add up every spelling of a stat on the
+# item (e.g. fire resistance from a fire mod plus an all-resistances mod), so one filter
+# covers them all.
+PSEUDO = {
+    "# to maximum life": "pseudo.pseudo_total_life",
+    "# to maximum mana": "pseudo.pseudo_total_mana",
+    "#% to fire resistance": "pseudo.pseudo_total_fire_resistance",
+    "#% to cold resistance": "pseudo.pseudo_total_cold_resistance",
+    "#% to lightning resistance": "pseudo.pseudo_total_lightning_resistance",
+    "#% to chaos resistance": "pseudo.pseudo_total_chaos_resistance",
+    "# to strength": "pseudo.pseudo_total_strength",
+    "# to dexterity": "pseudo.pseudo_total_dexterity",
+    "# to intelligence": "pseudo.pseudo_total_intelligence",
+    "#% increased movement speed": "pseudo.pseudo_increased_movement_speed",
+}
+PSEUDO_NONLOCAL = {      # only on items without local defences (rings, amulets, belts, quivers, wands)
+    "# to maximum energy shield": "pseudo.pseudo_total_energy_shield",
+    "#% increased maximum energy shield": "pseudo.pseudo_increased_energy_shield",
+}
+RES_PSEUDO = {e: f"pseudo.pseudo_total_{e.lower()}_resistance" for e in ("Fire", "Cold", "Lightning", "Chaos")}
+TOTAL_ELE_RES = "pseudo.pseudo_total_elemental_resistance"
+MOVE_PSEUDO = "pseudo.pseudo_increased_movement_speed"
+AFFIX_COUNT = "pseudo.pseudo_number_of_affix_mods"
+# Built-in texts for the pseudo stats used here, so a search still works without the stat list.
+PSEUDO_TEXT = {
+    "pseudo.pseudo_total_life": "+# total maximum Life",
+    "pseudo.pseudo_total_mana": "+# total maximum Mana",
+    "pseudo.pseudo_total_fire_resistance": "+#% total to Fire Resistance",
+    "pseudo.pseudo_total_cold_resistance": "+#% total to Cold Resistance",
+    "pseudo.pseudo_total_lightning_resistance": "+#% total to Lightning Resistance",
+    "pseudo.pseudo_total_chaos_resistance": "+#% total to Chaos Resistance",
+    "pseudo.pseudo_total_elemental_resistance": "+#% total Elemental Resistance",
+    "pseudo.pseudo_total_strength": "+# total to Strength",
+    "pseudo.pseudo_total_dexterity": "+# total to Dexterity",
+    "pseudo.pseudo_total_intelligence": "+# total to Intelligence",
+    "pseudo.pseudo_total_energy_shield": "+# total maximum Energy Shield",
+    "pseudo.pseudo_increased_energy_shield": "#% total increased maximum Energy Shield",
+    "pseudo.pseudo_increased_movement_speed": "#% increased Movement Speed",
+    "pseudo.pseudo_number_of_affix_mods": "# Modifiers",
+}
+
+
+# ---------------------------------------------------------------- network
+
+_lock = threading.Lock()
+_limit = {"until": 0.0, "last": 0.0}
+_leagues = {"list": None, "at": 0.0}
+
+
+def _check_url(url):
+    u = urllib.parse.urlsplit(url)
+    if u.scheme != "https" or (u.hostname or "").lower() != HOST:
+        raise TradeError("blocked URL")
+
+
+def _request(url, body=None):
+    """(parsed JSON, headers). HTTPS to www.pathofexile.com only, no cookies, no login."""
+    _check_url(url)
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(url, data=data, method="POST" if data is not None else "GET",
+                                 headers={"User-Agent": USER_AGENT, "Accept": "application/json",
+                                          **({"Content-Type": "application/json"} if data else {})})
+    # a plain opener: no cookie jar, no stored credentials
+    opener = urllib.request.build_opener()
+    try:
+        with opener.open(req, timeout=TIMEOUT) as r:
+            return json.loads(r.read(8_000_000).decode("utf-8")), dict(r.headers.items())
+    except urllib.error.HTTPError as ex:
+        hdrs = dict(ex.headers.items()) if ex.headers else {}
+        try:
+            doc = json.loads(ex.read(200_000).decode("utf-8"))
+        except Exception:
+            doc = {}
+        if ex.code == 429:
+            raise RateLimited(retry_after(hdrs) or 60)
+        msg = ((doc or {}).get("error") or {}).get("message") if isinstance(doc, dict) else None
+        raise TradeError(f"Trade site said: {msg}" if msg else f"Trade site error {ex.code}")
+    except (urllib.error.URLError, TimeoutError, OSError) as ex:
+        raise TradeError("Couldn't reach the trade site") from ex
+
+
+def _hdr(headers, name):
+    for k, v in (headers or {}).items():
+        if k.lower() == name.lower():
+            return v
+    return None
+
+
+def retry_after(headers):
+    v = _hdr(headers, "Retry-After")
+    try:
+        return float(v) if v is not None else None
+    except ValueError:
+        return None
+
+
+def limit_wait(headers):
+    """Seconds to wait before the next search, from the trade site's rate limit headers.
+
+    X-Rate-Limit-Rules: Ip,Account
+    X-Rate-Limit-Ip: 8:10:60,15:60:120,60:300:1800        max hits : period s : penalty s
+    X-Rate-Limit-Ip-State: 1:10:0,1:60:0,1:300:0          hits now : period s : penalty left s
+    A rule at its max means wait out its period; an active penalty means wait it out."""
+    wait = retry_after(headers) or 0.0
+    rules = _hdr(headers, "X-Rate-Limit-Rules")
+    for rule in (rules.split(",") if rules else []):
+        rule = rule.strip()
+        lim, st = _hdr(headers, f"X-Rate-Limit-{rule}"), _hdr(headers, f"X-Rate-Limit-{rule}-State")
+        if not lim or not st:
+            continue
+        for l_part, s_part in zip(lim.split(","), st.split(",")):
+            try:
+                mx, period, _pen = (float(x) for x in l_part.split(":"))
+                hits, _p, active = (float(x) for x in s_part.split(":"))
+            except ValueError:
+                continue
+            if active > 0:
+                wait = max(wait, active)
+            elif hits >= mx:
+                wait = max(wait, period)
+    return wait
+
+
+def note_headers(headers, now=None):
+    now = time.time() if now is None else now
+    w = limit_wait(headers)
+    with _lock:
+        if w > 0:
+            _limit["until"] = max(_limit["until"], now + w)
+
+
+def wait_needed(now=None):
+    """Seconds until a search is allowed (0 = go)."""
+    now = time.time() if now is None else now
+    with _lock:
+        return max(0.0, _limit["until"] - now, _limit["last"] + MIN_GAP - now)
+
+
+def reset_limits():
+    with _lock:
+        _limit.update(until=0.0, last=0.0)
+
+
+def search(query, league, request=None, now=None):
+    """POST one search. Returns {"id", "total", "url"}. Raises RateLimited or TradeError."""
+    w = wait_needed(now)
+    if w > 0:
+        raise RateLimited(w)
+    with _lock:
+        _limit["last"] = time.time() if now is None else now
+    request = request or _request
+    url = SEARCH_URL.format(league=urllib.parse.quote(league))
+    try:
+        doc, headers = request(url, query)
+    except RateLimited as ex:
+        with _lock:
+            _limit["until"] = max(_limit["until"], (time.time() if now is None else now) + ex.wait)
+        raise
+    note_headers(headers, now)
+    if not isinstance(doc, dict) or doc.get("error"):
+        msg = ((doc or {}).get("error") or {}).get("message", "no answer") if isinstance(doc, dict) else "no answer"
+        raise TradeError(f"Trade site said: {msg}")
+    qid = doc.get("id")
+    if not qid:
+        raise TradeError("Trade site gave no search id")
+    return {"id": qid, "total": int(doc.get("total") or len(doc.get("result") or [])),
+            "url": results_url(league, qid)}
+
+
+def results_url(league, qid):
+    return RESULTS_URL.format(league=urllib.parse.quote(league), id=urllib.parse.quote(str(qid)))
+
+
+def cache_path(app_dir):
+    return os.path.join(app_dir, CACHE_FILE)
+
+
+def _slim(doc):
+    """Keep only the stat groups this module reads (about a third of the full list)."""
+    out = {"result": []}
+    for grp in (doc or {}).get("result", []):
+        if grp.get("id") in KEEP_GROUPS:
+            out["result"].append({"id": grp["id"], "label": grp.get("label", ""),
+                                  "entries": [{"id": e["id"], "text": e["text"]}
+                                              for e in grp.get("entries", []) if e.get("id") and e.get("text")]})
+    return out
+
+
+_stats_mem = {}
+
+
+def load_stats(app_dir, request=None, now=None, allow_fetch=True):
+    """StatIndex from the cache, refreshed from the trade site when older than a week.
+    Falls back to a stale cache, then to an empty index (pseudo stats still work)."""
+    now = time.time() if now is None else now
+    if app_dir in _stats_mem and now - _stats_mem[app_dir][0] < STATS_MAX_AGE:
+        return _stats_mem[app_dir][1]
+    cached = None
+    try:
+        with open(cache_path(app_dir), encoding="utf-8") as f:
+            cached = json.load(f)
+    except Exception:
+        cached = None
+    fresh = isinstance(cached, dict) and isinstance(cached.get("stats"), dict) \
+        and now - float(cached.get("fetched") or 0) < STATS_MAX_AGE
+    if not fresh and allow_fetch:
+        try:
+            doc, _ = (request or _request)(STATS_URL)
+            slim = _slim(doc)
+            if sum(len(g["entries"]) for g in slim["result"]) > 100:
+                cached = {"fetched": now, "stats": slim}
+                tmp = cache_path(app_dir) + ".tmp"
+                try:
+                    with open(tmp, "w", encoding="utf-8") as f:
+                        json.dump(cached, f, separators=(",", ":"))
+                    os.replace(tmp, cache_path(app_dir))
+                except Exception:
+                    pass
+        except RateLimited:
+            raise
+        except Exception:
+            pass                        # use whatever we have
+    idx = StatIndex(cached.get("stats") if isinstance(cached, dict) else None)
+    _stats_mem[app_dir] = (now if len(idx) else now - STATS_MAX_AGE + 300, idx)
+    return idx
+
+
+def pick_league(app_dir, fetch=None):
+    """The trade league: the one set in prices.json, else the current softcore trade league
+    (same rule as the live prices)."""
+    import prices_live
+    wanted, user_set = prices_live.LEAGUE_DEFAULT, False
+    try:
+        with open(os.path.join(app_dir, "prices.json"), encoding="utf-8-sig") as f:
+            doc = json.load(f)
+        lg = (doc.get("settings") or {}).get("league") if isinstance(doc.get("settings"), dict) else doc.get("league")
+        if isinstance(lg, str) and lg.strip():
+            user_set = lg.strip() != prices_live.LEAGUE_DEFAULT
+            wanted = lg.strip()
+    except Exception:
+        pass
+    if user_set:
+        return wanted
+    if _leagues["list"] is None or time.time() - _leagues["at"] > 6 * 3600:
+        got = (fetch or prices_live.fetch_leagues)()
+        if got:
+            _leagues.update(list=got, at=time.time())
+    return prices_live.pick_league(wanted, False, _leagues["list"] or [])
+
+
+# ---------------------------------------------------------------- what to search for
+
+CATEGORY = {"bows": "weapon.bow", "quivers": "armour.quiver", "wands": "weapon.wand", "staves": "weapon.staff",
+            "foci": "armour.focus", "shields": "armour.shield", "sceptres": "weapon.sceptre",
+            "helmets": "armour.helmet", "body armours": "armour.chest", "gloves": "armour.gloves",
+            "boots": "armour.boots", "belts": "accessory.belt", "rings": "accessory.ring",
+            "amulets": "accessory.amulet"}
+# Slot -> (Item Class line, craft_data base class) used when nothing is worn there.
+SLOT_CLASS = {"Bow": ("Bows", "Bow"), "Quiver": ("Quivers", "Quiver"), "Weapon": ("Wands", "Wand"),
+              "Off hand": ("Foci", "Focus"), "Helmet": ("Helmets", "Helmet"),
+              "Body Armour": ("Body Armours", "Body Armour"), "Gloves": ("Gloves", "Gloves"),
+              "Boots": ("Boots", "Boots"), "Belt": ("Belts", "Belt"), "Amulet": ("Amulets", "Amulet"),
+              "Ring": ("Rings", "Ring"), "Ring 1": ("Rings", "Ring"), "Ring 2": ("Rings", "Ring")}
+CLASS_LABEL = {"armour.focus": "Focus", "weapon.bow": "Bow", "armour.quiver": "Quiver", "weapon.wand": "Wand",
+               "weapon.staff": "Staff", "armour.shield": "Shield", "armour.helmet": "Helmet",
+               "armour.chest": "Body Armour", "armour.gloves": "Gloves", "armour.boots": "Boots",
+               "accessory.belt": "Belt", "accessory.ring": "Ring", "accessory.amulet": "Amulet",
+               "weapon.sceptre": "Sceptre"}
+DEF_PROP = {"es": ("es", "Energy Shield", "ES"), "ev": ("evasion", "Evasion Rating", "Evasion"),
+            "ar": ("armour", "Armour", "Armour")}
+MAX_TERMS = 6            # stats in the "count" group
+MIN_TERM_PTS = 5.0       # a stat worth fewer points than this at a good roll isn't searched for
+F_MIN, F_MAX = 0.3, 0.85 # each minimum is this share of a good roll (see _solve)
+MOD_LEVEL_TOP = 82
+RES_MUST_MIN = 5       # resistance shortfalls smaller than this aren't made a must-have
+
+
+def _num_of(line):
+    """The number the trade site filters on: the value, or for 'Adds # to # ...' the average."""
+    ns = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", line)]
+    if not ns:
+        return None
+    if len(ns) >= 2 and re.match(r"\s*adds -?\d", line, re.I):
+        return (ns[0] + ns[1]) / 2
+    return ns[0]
+
+
+def player_level(state):
+    pob = state.get("pob") if isinstance(state.get("pob"), dict) else {}
+    try:
+        lvl = int(float(pob.get("level")))
+        return lvl if 1 <= lvl <= 100 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _blank_item(G, cls_line, base_name, ilvl=82):
+    raw = f"Item Class: {cls_line}\nRarity: Normal\n{base_name}\n--------\nItem Level: {ilvl}\n--------\n"
+    return G.parse_item(raw)
+
+
+def _default_base(C, base_class, level, build):
+    want = C.PREFERRED_DEF.get(build)
+    best = None
+    for n, b in C.data()["bases"].items():
+        if b["c"] != base_class or n.startswith(("Runeforged", "Runemastered")):
+            continue
+        if level and b.get("lvl", 0) > level:
+            continue
+        p = b.get("p", {})
+        if any(k in p for k in ("ar", "ev", "es")) and want and (want not in p or len(p) > 1):
+            continue                                  # pure bases of the build's defence
+        if "no_" in " ".join(b["t"]):
+            continue                                  # wands that block whole spell families
+        key = (b.get("lvl", 0), sum(p.get(k, 0) for k in ("ar", "ev", "es")))
+        if best is None or key > best[0]:
+            best = (key, n)
+    return best[1] if best else None
+
+
+def _template(G, C, state, slot):
+    """(template item, base name, category, worn item or None) for a gear slot."""
+    worn = None
+    if state["equipped"].get(slot):
+        worn = G.parse_item(state["equipped"][slot])
+    level = player_level(state)
+    if worn and G.is_wrong_offhand(worn):
+        worn_for_base = None                          # a sceptre in a focus build: look for a focus
+    else:
+        worn_for_base = worn
+    base_name = C.find_base(worn_for_base) if worn_for_base else None
+    cls_line, base_class = SLOT_CLASS.get(slot, (None, None))
+    if worn_for_base and base_name:
+        tmpl = worn_for_base
+        cat = CATEGORY.get(worn_for_base["class"].lower())
+    else:
+        base_name = _default_base(C, base_class, level, G.BUILD) if base_class else None
+        if not base_name:
+            return None, None, None, worn
+        tmpl = _blank_item(G, cls_line, base_name)
+        tmpl["slot"] = "Ring" if slot.startswith("Ring") else slot
+        cat = CATEGORY.get(cls_line.lower())
+    return tmpl, base_name, cat, worn
+
+
+def _mod_level_cap(state):
+    lvl = player_level(state)
+    # a mod's level is roughly 1.25 x the level it asks of the player (requirement = 80% of mod level)
+    return min(MOD_LEVEL_TOP, int(lvl / 0.8)) if lvl else MOD_LEVEL_TOP
+
+
+def _scorer(C, state, tmpl, base_name, slot):
+    sc = C.Scorer(state, tmpl, base_name)
+    if slot in ("Ring 1", "Ring 2"):
+        sc.slots = [slot]
+    return sc
+
+
+def weaker_ring(G, C, state):
+    """Which ring an upgrade should replace: an empty ring slot, else the ring worth fewer points."""
+    eq = state["equipped"]
+    for s in ("Ring 1", "Ring 2"):
+        if not eq.get(s):
+            return s
+    best = None
+    for s in ("Ring 1", "Ring 2"):
+        tmpl, base_name, _cat, _w = _template(G, C, state, s)
+        if not tmpl:
+            continue
+        loss = _scorer(C, state, tmpl, base_name, s).lines_score([])   # bare ring in its place
+        if best is None or loss > best[0]:
+            best = (loss, s)
+    return best[1] if best else "Ring 1"
+
+
+def stat_terms(G, C, state, slot, stats, tmpl, base_name, scorer):
+    """Every stat worth searching for on this slot: {key: term}. A term is
+    {"kind": "stat"|"equip", "id": trade stat id or equipment filter, "label", "ppu": points per
+     1 of the stat, "good": the stat at a good roll (best tier the player can use, average roll),
+     "pts": points at that roll, "offset": the stat on a bare base (equipment filters only)}.
+    Points come from craft.Scorer: the bare base with just that one mod, swapped into the worn
+    set, minus the bare base alone. So resistances you'd fall short of without the worn item
+    score high (RES_UNDER) and stats this build doesn't use score zero."""
+    cap = _mod_level_cap(state)
+    blank = scorer.lines_score([])
+    blank_it = C.synth(tmpl, base_name, [])
+    local_def = tmpl["class"].lower() in G.ARMOUR_CLASSES
+    is_bow = tmpl["class"].lower() == "bows"
+    best = {}                                   # (key, mod group) -> (mod level, amount, points)
+    for m, w, est in C.pool(base_name):
+        if m["l"] > cap:
+            continue
+        lines = C.render(m["x"])
+        it = C.synth(tmpl, base_name, lines)
+        v = scorer.lines_score(lines) - blank
+        cands = []
+        if local_def:
+            ch = {k: it["stats"].get(st, 0.0) - blank_it["stats"].get(st, 0.0) for k, (st, _p, _l) in DEF_PROP.items()}
+            ch = {k: d for k, d in ch.items() if abs(d) > 0.5}
+            if ch and all(re.search(r"armour|evasion|energy shield", l, re.I) for l in lines):
+                if len(ch) == 1:                # one defence: an equipment filter
+                    k, d = next(iter(ch.items()))
+                    cands.append(("equip:" + k, d, v))
+                else:
+                    continue                    # hybrid defence mods: covered by the defence filters
+        if is_bow and all(G.LOCAL_WEAPON_RE.search(l) for l in lines):
+            d = _bow_dps(G, it) - _bow_dps(G, blank_it)
+            if d > 0.5:
+                cands.append(("equip:dps", d, v))
+            if not cands:
+                continue
+        if not cands and len(lines) == 1:
+            line = lines[0]
+            n = norm_text(line)
+            val = _num_of(line)
+            if val:
+                sid = PSEUDO.get(n) or (None if local_def else PSEUDO_NONLOCAL.get(n))
+                if not sid:
+                    sid = stats.explicit(line, local=local_def or is_bow)
+                if sid:
+                    cands.append(("stat:" + sid, abs(val), v))
+        grp = m["g"][0] if m.get("g") else m["id"]
+        for key, amount, pts in cands:
+            if amount <= 0 or pts <= 0:
+                continue
+            prev = best.get((key, grp))
+            # the best tier the player can use: highest mod level, then most points
+            if prev is None or (m["l"], pts) > (prev[0], prev[2]):
+                best[(key, grp)] = (m["l"], amount, pts)
+    out = {}
+    for (key, grp), (_lvl, amount, pts) in best.items():
+        out.setdefault(key, []).append((amount, pts))
+    terms = {}
+    for key, rolls in out.items():
+        kind, ident = key.split(":", 1)
+        if kind == "equip":
+            # a good item has a flat and a % defence mod (or two damage mods): add the best two
+            rolls = sorted(rolls, key=lambda r: -r[1])[:2]
+        else:
+            rolls = [max(rolls, key=lambda r: r[1])]
+        amount, pts = sum(r[0] for r in rolls), sum(r[1] for r in rolls)
+        term = {"kind": kind, "id": ident, "ppu": pts / amount, "good": amount, "pts": pts}
+        if kind == "equip":
+            term["offset"] = _bow_dps(G, blank_it) if ident == "dps" else blank_it["stats"].get(DEF_PROP[ident][0], 0.0)
+            term["label"] = "DPS" if ident == "dps" else DEF_PROP[ident][2]
+        else:
+            term["label"] = _label(ident, stats)
+        terms[key] = term
+    return terms
+
+
+def _bow_dps(G, it):
+    p = it.get("props", {})
+    hit = sum(G.avg_range(part) for k, v in p.items() if k.endswith("Damage") for part in v.split(","))
+    return hit * (G.avg_range(p.get("Attacks per Second", "")) or 1.2)
+
+
+def _label(sid, stats):
+    """The trade site's text for a stat ('#% increased Cast Speed'), without '(Local)'."""
+    text = stats.texts.get(sid) or PSEUDO_TEXT.get(sid) or sid
+    return text.replace(" (Local)", "")
+
+
+SHORT = {"pseudo.pseudo_total_life": ("Life", ""), "pseudo.pseudo_total_mana": ("Mana", ""),
+         "pseudo.pseudo_total_energy_shield": ("ES", ""),
+         "pseudo.pseudo_increased_energy_shield": ("increased ES", "%"),
+         "pseudo.pseudo_total_fire_resistance": ("Fire res", "%"),
+         "pseudo.pseudo_total_cold_resistance": ("Cold res", "%"),
+         "pseudo.pseudo_total_lightning_resistance": ("Lightning res", "%"),
+         "pseudo.pseudo_total_chaos_resistance": ("Chaos res", "%"),
+         "pseudo.pseudo_total_elemental_resistance": ("Elemental res (total)", "%"),
+         "pseudo.pseudo_total_strength": ("Strength", ""), "pseudo.pseudo_total_dexterity": ("Dexterity", ""),
+         "pseudo.pseudo_total_intelligence": ("Intelligence", ""),
+         "pseudo.pseudo_increased_movement_speed": ("Movement speed", "%")}
+
+
+def show(term, value):
+    """'Cast Speed +15%'-style text for the preview line: 'increased Cast Speed >= 15%'."""
+    sid = term.get("id", "")
+    if sid in SHORT:
+        name, unit = SHORT[sid]
+    elif term.get("kind") == "equip":
+        name, unit = term["label"], ""
+    else:
+        text = term["label"]
+        unit = "%" if re.match(r"^\+?#%", text) else ""
+        if re.match(r"^adds # to # ", text, re.I):
+            name = "Adds " + text[len("Adds # to # "):] + " (average)"
+        else:
+            name = re.sub(r"^\+?#%? ?(to )?", "", text)
+    return f"{name} >= {value:g}{unit}"
+
+
+def _merge_res(terms):
+    """Fire, cold and lightning resistance that are worth about the same per 1% become one
+    'total Elemental Resistance' stat, so an item with any mix of them counts."""
+    ele = [t for k, t in terms.items() if t["kind"] == "stat" and t["id"] in
+           (RES_PSEUDO["Fire"], RES_PSEUDO["Cold"], RES_PSEUDO["Lightning"])]
+    if len(ele) < 2:
+        return terms
+    lo, hi = min(t["ppu"] for t in ele), max(t["ppu"] for t in ele)
+    if hi > lo * 1.25:
+        return terms                     # one element is short and worth far more: keep them apart
+    out = {k: t for k, t in terms.items() if t not in ele}
+    out["stat:" + TOTAL_ELE_RES] = {"kind": "stat", "id": TOTAL_ELE_RES, "label": "Elemental Resistance",
+                                    "ppu": sum(t["ppu"] for t in ele) / len(ele),
+                                    "good": sum(t["good"] for t in ele[:2]),
+                                    "pts": sum(t["ppu"] for t in ele) / len(ele) * sum(t["good"] for t in ele[:2])}
+    return out
+
+
+def _solve(chosen, need, required=()):
+    """Pick which stats to search for, K (how many of them a listing must have) and f (each
+    minimum as a share of a good roll) so that ANY listing that passes has at least `need`
+    points from them: every required stat (equipment filters) at its minimum plus the K weakest
+    optional stats at their minimums must add up to `need`.
+
+    A weak stat in the list lowers that guarantee, so the weakest are dropped (down to 3 stats)
+    when they stop the search from reaching `need`. Among the choices that work, the broadest
+    search wins: the most optional stats (stats minus K), then the smallest K, then the lowest
+    minimums. When nothing works (the worn item is already very good), the search asks for
+    strong rolls (F_MAX) on 3 of the best stats: the closest thing the market has.
+    Returns (stats used, K, f, reachable)."""
+    chosen = sorted(chosen, key=lambda t: -t["ppu"] * t["good"])
+    req = sum(t["ppu"] * t["good"] for t in required)
+    if not chosen:
+        if req > 0:
+            f = max(F_MIN, need / req)
+            return [], 0, min(f, F_MAX), f <= F_MAX
+        return [], 0, F_MIN, need <= 0
+    best = None
+    for n in range(len(chosen), min(3, len(chosen)) - 1, -1):    # never fewer than 3 stats
+        use = chosen[:n]
+        full = sorted(t["ppu"] * t["good"] for t in use)
+        for k in range(min(3, n), n + 1):
+            weakest = req + sum(full[:k])
+            if weakest <= 0:
+                continue
+            f = max(F_MIN, need / weakest)
+            if f <= F_MAX:
+                key = (n - k, -k, -f)
+                if best is None or key > best[0]:
+                    best = (key, use, k, f)
+                break                                   # a bigger K for this n is only narrower
+    if best:
+        return best[1], best[2], best[3], True
+    return chosen, min(3, len(chosen)), F_MAX, False
+
+
+def build_upgrade_plan(G, C, state, slot, stats, league):
+    """The search for a better item in this slot. Returns a plan dict:
+    {"query": trade API body, "preview": one line for the window, "terms", "musts", "k", "f",
+     "need", "reachable", "slot", "category"} or {"error": text}.
+
+    The logic, so that what the trade site lists is likely an upgrade:
+    1. Value every stat for this slot with the Gear tab's model (stat_terms).
+    2. need = points the worn item is worth over a bare base + UPGRADE margin (UP_PTS).
+    3. Must-haves go in an "and" group: Deadeye boots keep at least the worn movement speed;
+       an element that would fall below your resistance target without the worn item keeps
+       at least the shortfall. Their points count toward `need`.
+    4. The best remaining stats (up to 6, at least MIN_TERM_PTS each at a good roll) go in a
+       "count" group: at least K of them, each at least f x a good roll, where K and f are set
+       so that the K weakest at their minimums still cover the rest of `need` (_solve).
+       Weighted sums would be more exact, but the trade site refuses them without a login.
+    5. Local defences (ES / evasion / armour on armour pieces) and bow DPS are item properties,
+       not mods, so when they make the cut they go in as equipment filters: always required,
+       minimum = bare base + f x what two good mods add, and they count in full toward `need`."""
+    if slot == "Ring":
+        slot = weaker_ring(G, C, state)
+    if slot.startswith("Charm"):
+        return {"error": "Charms aren't searched on trade; Gear Scout's points don't cover charm mods."}
+    if slot not in G.SET_SLOTS:
+        return {"error": f"{G.PROF['title']} doesn't wear anything in {slot}."}
+    tmpl, base_name, cat, worn = _template(G, C, state, slot)
+    if not tmpl or not cat:
+        return {"error": f"Can't search for {slot}: no base type known for it."}
+    scorer = _scorer(C, state, tmpl, base_name, slot)
+    terms = stat_terms(G, C, state, slot, stats, tmpl, base_name, scorer)
+    blank = scorer.lines_score([])
+    # Scorer scores against the worn set: the worn item itself is 0, a bare base is `blank`.
+    # So the worn item's mods are worth -blank, and a listing must bring that plus UP_PTS.
+    need = -blank + G.UP_PTS
+    musts = []
+
+    # Deadeye: never trade away movement speed on boots
+    if slot == "Boots" and G.BUILD == "deadeye" and worn and worn["stats"].get("move", 0) > 0:
+        mv = worn["stats"]["move"]
+        t = terms.pop("stat:" + MOVE_PSEUDO, None) or {"ppu": G.W_MOVE, "label": "Movement Speed"}
+        musts.append({"id": MOVE_PSEUDO, "min": math.floor(mv), "label": "Movement Speed",
+                      "pts": t["ppu"] * math.floor(mv)})
+
+    # resistances: keep what you'd be short of without the worn item
+    res_now = G.current_res(state)
+    small = []
+    if res_now and worn:
+        target = G.res_target(state)
+        for e in ("Fire", "Cold", "Lightning"):
+            r = worn["stats"]["res"].get(e, 0.0)
+            short = target - (res_now[e] - r)
+            if r > 0 and short > 0:
+                lack = math.ceil(min(r, short))
+                if lack < RES_MUST_MIN:          # a small gap: easy to make up elsewhere, and a
+                    small.append(f"{e} {lack}%")  # must-have here would hide most listings
+                    continue
+                t = terms.pop("stat:" + RES_PSEUDO[e], None) or {"ppu": G.RES_UNDER}
+                musts.append({"id": RES_PSEUDO[e], "min": lack, "label": f"{e} res", "pts": t["ppu"] * lack})
+
+    terms = _merge_res(terms)
+    ranked = sorted(terms.values(), key=lambda t: -t["pts"])
+    ranked = [t for t in ranked if t["pts"] >= MIN_TERM_PTS][:MAX_TERMS]
+    equip = [t for t in ranked if t["kind"] == "equip"]
+    chosen = [t for t in ranked if t["kind"] == "stat"]
+
+    # equipment filters are always required, so they count in full toward `need` (see _solve)
+    rest = need - sum(m["pts"] for m in musts)
+    chosen, k, f, reachable = _solve(chosen, rest, required=equip)
+    for t in chosen:
+        t["min"] = max(1, int(math.ceil(f * t["good"] - 1e-9)))     # round up: the guarantee holds
+    equip_filters = {}
+    for t in equip:
+        mn = max(1, int(math.ceil(t["offset"] + f * t["good"] - 1e-9)))
+        equip_filters[t["id"]] = mn
+        musts.append({"equip": t["id"], "kind": "equip", "min": mn, "label": t["label"],
+                      "pts": t["ppu"] * max(0.0, mn - t["offset"])})
+
+    query = {"query": {"status": {"option": "available"},
+                       "stats": [], "filters": {
+                           "type_filters": {"filters": {"category": {"option": cat},
+                                                        "rarity": {"option": "nonunique"}}}}},
+             "sort": {"price": "asc"}}
+    q = query["query"]
+    and_filters = [{"id": m["id"], "value": {"min": m["min"]}} for m in musts if "id" in m]
+    q["stats"].append({"type": "and", "filters": and_filters})
+    if chosen:
+        q["stats"].append({"type": "count", "value": {"min": k},
+                           "filters": [{"id": t["id"], "value": {"min": t["min"]}} for t in chosen]})
+    if equip_filters:
+        q["filters"]["equipment_filters"] = {"filters": {kk: {"min": v} for kk, v in equip_filters.items()}}
+    lvl = player_level(state)
+    if lvl:
+        q["filters"]["req_filters"] = {"filters": {"lvl": {"max": lvl}}}
+
+    label = CLASS_LABEL.get(cat, slot)
+    parts = [show(m, m["min"]) for m in musts]
+    if chosen:
+        inner = ", ".join(show(t, t["min"]) for t in chosen)
+        parts.append(f"{k} of: {inner}" if k < len(chosen) else inner)
+    preview = f"Searching {label}" + (f" for {slot}" if slot.startswith("Ring ") else "") + ": " + \
+        ("; ".join(parts) if parts else "any non-unique") + \
+        (f"; level {lvl} or lower" if lvl else "") + f"  (league {league})"
+    notes = []
+    if small:
+        notes.append(f"Without your {slot.lower()} you'd be a little under your resistance target "
+                     f"({', '.join(small)}); not required here.")
+    if not reachable:
+        notes.append("Even strong rolls on these stats rarely beat what you wear; these are the closest listings.")
+    note = " ".join(notes) or None
+    return {"query": query, "preview": preview, "terms": chosen, "musts": musts, "k": k, "f": f, "need": need,
+            "reachable": reachable, "slot": slot, "category": cat, "base": base_name, "note": note}
+
+
+def build_base_plan(G, C, base_name, min_ilvl, league, state=None):
+    """Search for a white or magic base to craft on: that base type, item level at least
+    `min_ilvl`, at most 2 mods (normal or magic), not corrupted, cheapest first."""
+    b = C.data()["bases"].get(base_name)
+    if not b:
+        return {"error": f"Unknown base type {base_name}."}
+    query = {"query": {"status": {"option": "available"}, "type": base_name,
+                       "stats": [{"type": "and", "filters": [
+                           {"id": AFFIX_COUNT, "value": {"max": 2}}]}],
+                       "filters": {"type_filters": {"filters": {"rarity": {"option": "nonunique"},
+                                                                "ilvl": {"min": int(min_ilvl)}}},
+                                   "misc_filters": {"filters": {"corrupted": {"option": "false"}}}}},
+             "sort": {"price": "asc"}}
+    preview = (f"Searching {base_name}: white or magic, item level {int(min_ilvl)} or higher, "
+               f"not corrupted  (league {league})")
+    return {"query": query, "preview": preview, "base": base_name, "min_ilvl": int(min_ilvl)}
+
+
+BASE_RE = re.compile(r"Base: (.+?)(?: \(needs level \d+\))? (?:hits|has) .*can drop at this item level")
+FRESH_RE = re.compile(r"NO, START FRESH: a white (.+?) crafted the same way")
+BETTER_BASE_RE = re.compile(r"Look for a better base|gets more from \w[\w ]* bases")
+FOCUS_RE = re.compile(r"craft on a focus instead")
+
+
+def base_hint(lines, item, C=None, build=None):
+    """From the Crafting tab's lines: (base type, minimum item level) worth buying, or None.
+    A better base named under WORTH CRAFTING? wins; START FRESH means the same base, fresh.
+    "Look for a better base" / "<build> gets more from <defence> bases" / "craft on a focus
+    instead" mean the best base of the right kind at this item level (needs craft as C)."""
+    try:
+        ilvl = int(re.search(r"Item Level:\s*(\d+)", item.get("raw", "")).group(1))
+    except Exception:
+        ilvl = 1
+    fresh = None
+    vague = None
+    for text, _tag in lines or []:
+        t = (text or "").strip()
+        m = BASE_RE.search(t)
+        if m:
+            return m.group(1), ilvl
+        m = FRESH_RE.search(t)
+        if m:
+            fresh = m.group(1)
+        if FOCUS_RE.search(t):
+            vague = vague or "Focus"
+        elif BETTER_BASE_RE.search(t):
+            vague = vague or "same"
+    if fresh:
+        return fresh, ilvl
+    if vague and C is not None:
+        try:
+            cur = C.find_base(item)
+            cls = "Focus" if vague == "Focus" else C.data()["bases"][cur]["c"]
+            best = _default_base(C, cls, ilvl, build)
+        except Exception:
+            best = None
+        if best and best != cur:
+            return best, ilvl
+    return None
+
+
+# ---------------------------------------------------------------- one click, end to end
+
+def find_upgrade(G, C, state, slot, app_dir, request=None, leagues=None):
+    """Plan and run one upgrade search. Worker thread only. Returns the plan with "result"
+    ({"id", "total", "url"}) or "error"."""
+    w = wait_needed()
+    if w > 0:
+        return {"error": str(RateLimited(w)), "limited": True}
+    try:
+        stats = load_stats(app_dir, request=request)
+        league = pick_league(app_dir, fetch=leagues)
+        plan = build_upgrade_plan(G, C, state, slot, stats, league)
+        if plan.get("error"):
+            return plan
+        plan["league"] = league
+        plan["result"] = search(plan["query"], league, request=request)
+        return plan
+    except RateLimited as ex:
+        return {"error": str(ex), "limited": True}
+    except TradeError as ex:
+        return {"error": str(ex)}
+
+
+def find_base(G, C, base_name, min_ilvl, app_dir, request=None, leagues=None):
+    w = wait_needed()
+    if w > 0:
+        return {"error": str(RateLimited(w)), "limited": True}
+    try:
+        league = pick_league(app_dir, fetch=leagues)
+        plan = build_base_plan(G, C, base_name, min_ilvl, league)
+        if plan.get("error"):
+            return plan
+        plan["league"] = league
+        plan["result"] = search(plan["query"], league, request=request)
+        return plan
+    except RateLimited as ex:
+        return {"error": str(ex), "limited": True}
+    except TradeError as ex:
+        return {"error": str(ex)}

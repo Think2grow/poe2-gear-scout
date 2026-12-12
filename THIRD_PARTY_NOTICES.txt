@@ -1,0 +1,36 @@
+Third-party notices for PoE2 Gear Scout
+=======================================
+
+Exiled Exchange 2
+https://github.com/Kvan7/Exiled-Exchange-2
+
+trade.py ("Find upgrade on trade") follows the method Exiled Exchange 2 uses to search the
+official Path of Exile 2 trade site: mod text is matched to the trade site's stat ids from
+/api/trade2/data/stats, a search is sent to /api/trade2/search/poe2/<league>, the results page
+https://www.pathofexile.com/trade2/search/poe2/<league>/<query id> is opened in the browser,
+and the trade site's X-Rate-Limit-* headers set how often it may search. Gear Scout's code is
+its own Python, written for this app; Exiled Exchange 2 is credited for the method.
+
+Exiled Exchange 2 is distributed under the MIT License:
+
+MIT License
+
+Copyright (c) 2020 Alexander Drozdov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
