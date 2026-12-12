@@ -61,6 +61,20 @@ GUIDE'S OWN VENDOR SEARCH (paste into the vendor search box)
 
 It only reads the clipboard. It never presses keys or clicks in the game.
 
+UNIQUE ITEMS
+- A unique's normal stat lines (life, resistances, damage, levels) are scored like any other item.
+- Its special effects (lines the points model can't read) are rated for the ED Contagion Lich in
+  unique_effects.json, from 1.0 build guides. The rating is added to the item's points as
+  "unique effect" and the item check says what it does for you:
+    Special effect: ... rated +N for your build (why)
+    Special effect: ... does nothing for ED Contagion Lich
+    Special effect: ... works against your build: why
+  A build-enabling unique counts as +150 points, so swapping it away shows the loss
+  ("You lose ...'s special effect").
+- A special effect the table doesn't rate says "Special effect not rated - Ask Mordecai".
+  Mordecai (the AI guide) is coming in the next update; until then the link just says so.
+- An unidentified unique shows only its base, so the check lists the uniques it could be.
+
 FIND UPGRADE ON TRADE
 Press "Find upgrade on trade" under Item check (it searches for the slot of the item shown), or
 right-click a slot in the gear picture and pick "Find upgrade for <slot> on trade". Gear Scout

@@ -3,6 +3,7 @@ publish.py export-ignore
 Publish_Update.bat export-ignore
 build_essence_data.py export-ignore
 tools/make_art.py export-ignore
+tools/build_uniques.py export-ignore
 tools/build_mordecai_data.py export-ignore
 assets/social_preview.png export-ignore
 assets/app_icon.svg export-ignore

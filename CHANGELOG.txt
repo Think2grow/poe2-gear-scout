@@ -1,3 +1,6 @@
+- Unique items: special effects are rated for your build and count in the points; swapping away a
+  build-enabling unique shows the loss. Unrated effects say "Ask Mordecai".
+
 1.0.3 - 2026-12-12
 - Updates show up right away instead of after a few minutes.
 

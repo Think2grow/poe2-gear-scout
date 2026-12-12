@@ -893,6 +893,237 @@ def fmt(n):
     return f"{n:.0f}" if abs(n - round(n)) < 0.05 else f"{n:.1f}"
 
 
+# ----------------------------------------------------------------- unique items
+# Layer 1: a unique's plain stat lines are scored by the value model like any other item.
+# Layer 2: its special effects (lines the value model doesn't score) are rated per build in
+#          unique_effects.json and added to the item's points as their own "unique effect" part.
+# Layer 3: special lines the table doesn't rate say "Special effect not rated - Ask Mordecai".
+# uniques_data.json (tools/build_uniques.py, from Path of Building) lists every unique the builds wear.
+UNIQUES_FILE = os.path.join(APP_DIR, "uniques_data.json")
+UNIQUE_EFFECTS_FILE = os.path.join(APP_DIR, "unique_effects.json")
+ENABLING_PTS = 150.0      # a build-enabling unique: keep it unless a swap is worth this much
+CONFLICT_PTS = -60.0      # an effect that works against the build, when the table gives no number
+MORDECAI_HOOK = None      # the Mordecai tab sets this to fn(item_text, question); see ask_mordecai
+_UNIQ = {}                # loaded tables and the per-item cache
+
+WEAPON_CLASSES = ("bows", "wands", "staves", "quarterstaves", "sceptres", "crossbows")
+WEAPON_LOCAL_RE = re.compile(r"physical damage|^adds # to #|attack speed|^#% to critical hit chance|"
+                             r"critical hit chance$|weapon range|accuracy", re.I)
+# Plain stats the value model leaves out on purpose (shown under "Not scored", never a special effect).
+PLAIN_UNSCORED_RE = re.compile(
+    r"rarity of items|quantity of items|block chance|stun threshold|light radius|attribute requirements|"
+    r"\bflask|\bcharm|per enemy killed|on kill\b|ailment threshold|^#% to all elemental resistances$|"
+    r"thorns damage|reduced (?:slowing|duration of)|stun buildup|knockback", re.I)
+
+
+def is_special_line(line, cls=""):
+    """True if the value model doesn't score this mod line at all for this build, and it isn't a plain
+    stat (dead for the build, a weapon's local line, a stat left out on purpose). Shared with
+    tools/build_uniques.py so uniques_data.json and the app agree."""
+    l = clean_line(line or "")
+    if not l:
+        return False
+    if l.startswith("Grants Skill:"):
+        return not re.search(r":\s*(?:level \d+ )?(?:raise shield|parry)$", l, re.I)   # every shield / buckler has it
+    st = stats_from_mods([l])
+    if any(st["line_keys"].values()) or st["why"]:
+        return False
+    low = l.lower()
+    if any(w in low for w in DEAD_STAT_WORDS):
+        return False
+    generic = UNUM_RE.sub("#", l).lstrip("+").replace(" +#", " #").replace("+#", "#")
+    if (cls or "").lower() in WEAPON_CLASSES and WEAPON_LOCAL_RE.search(generic):
+        return False
+    if PLAIN_UNSCORED_RE.search(generic) or "charm slot" in low:
+        return False
+    return True
+
+
+def norm_line(s):
+    """Mod text without numbers, ranges, '+' or tags: the same line from PoB data and from the game match."""
+    s = re.sub(r"(\d)\((-?[\d.]+)-(-?[\d.]+)\)", r"\1", s or "")      # 49(40-49) -> 49
+    s = re.sub(r"\((-?[\d.]+)-(-?[\d.]+)\)", "#", s)                   # PoB (40-49) -> #
+    s = re.sub(r"\s*\((implicit|rune|enchant|crafted|fractured|desecrated|augmented)\)\s*$", "", s, flags=re.I)
+    s = UNUM_RE.sub("#", s).replace("+", "").lower()
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _load_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def load_unique_tables(data=None, effects=None):
+    """(Re)load uniques_data.json and unique_effects.json; tests pass dicts instead. Clears the cache."""
+    _UNIQ.clear()
+    data = data if data is not None else _load_json(UNIQUES_FILE)
+    effects = effects if effects is not None else _load_json(UNIQUE_EFFECTS_FILE)
+    by_name, by_base = {}, {}
+    for u in data.get("uniques", []) if isinstance(data.get("uniques"), list) else []:
+        if isinstance(u, dict) and u.get("name"):
+            by_name.setdefault(u["name"].lower(), []).append(u)
+            by_base.setdefault((u.get("base") or "").lower(), []).append(u)
+    table = {}
+    builds = effects.get("builds") if isinstance(effects.get("builds"), dict) else {}
+    for name, rules in (builds.get(BUILD) or {}).items():
+        rules = rules if isinstance(rules, list) else [rules]
+        table[name.lower()] = [r for r in rules if isinstance(r, dict)]
+    _UNIQ.update(by_name=by_name, by_base=by_base, table=table, cache={},
+                 enabling=_num(effects.get("enabling_points")) or ENABLING_PTS,
+                 conflict=-abs(_num(effects.get("conflict_points")) or CONFLICT_PTS))
+    return _UNIQ
+
+
+def _tables():
+    return _UNIQ if _UNIQ else load_unique_tables()
+
+
+def unique_entry(item):
+    """The uniques_data.json entry for a copied unique (by name, then base; best line match among variants)."""
+    t = _tables()
+    cands = t["by_name"].get((item.get("name") or "").lower(), [])
+    if len(cands) > 1:
+        same_base = [u for u in cands if (u.get("base") or "").lower() == (item.get("base") or "").lower()]
+        cands = same_base or cands
+    if len(cands) > 1:
+        have = {norm_line(m) for m in item.get("mods", [])}
+        cands = sorted(cands, key=lambda u: -sum(norm_line(l["text"]) in have
+                                                for l in u.get("implicits", []) + u.get("mods", [])))
+    return cands[0] if cands else None
+
+
+def _rule_points(rule):
+    v = (rule.get("verdict") or "").lower()
+    if v == "enabling":
+        return _num(rule.get("rating")) or _tables()["enabling"]
+    if v == "useless":
+        return 0.0
+    if v == "conflict":
+        r = _num(rule.get("rating"))
+        return -abs(r) if r else _tables()["conflict"]
+    return _num(rule.get("rating")) or 0.0
+
+
+def unique_info(item):
+    """Special effects of a unique this build wears: {"name", "known", "pts", "rated": [...], "unrated": [...],
+    "special": [...]}; None for anything that isn't a unique gear item. Each rated entry: line, short,
+    verdict (rated / enabling / useless / conflict), pts, reason, source, confidence."""
+    if not item or (item.get("rarity") or "").lower() != "unique" or not is_build_gear(item) \
+            or item.get("slot") == "Charm":
+        return None
+    t = _tables()
+    key = item.get("id") or item.get("raw") or item.get("name")
+    if key in t["cache"]:
+        return t["cache"][key]
+    entry = unique_entry(item)
+    special = [m for m in item.get("mods", []) if is_special_line(m, item.get("class", ""))]
+    grants = item.get("props", {}).get("Grants Skill")
+    if grants and is_special_line(f"Grants Skill: {grants}"):
+        special.insert(0, f"Grants Skill: {grants}")
+    rules = t["table"].get((item.get("name") or "").lower(), [])
+    rated, covered, pts = [], set(), 0.0
+    for rule in rules:
+        want = norm_line(rule.get("line", ""))
+        hits = [s for s in special if want and want in norm_line(s)] if want else list(special)
+        if want and not hits:
+            continue                                   # this rule's line isn't on this copy (another variant)
+        p = _rule_points(rule)
+        pts += p
+        covered.update(hits)
+        rated.append({"line": hits[0] if hits else "", "short": rule.get("short") or (hits[0] if hits else item["name"]),
+                      "verdict": (rule.get("verdict") or "rated").lower(), "pts": p,
+                      "reason": rule.get("reason", ""), "source": rule.get("source", ""),
+                      "confidence": rule.get("confidence", "")})
+    info = {"name": item.get("name", ""), "known": entry is not None, "pts": pts, "rated": rated,
+            "unrated": [s for s in special if s not in covered], "special": special}
+    t["cache"][key] = info
+    return info
+
+
+def unique_points(item):
+    info = unique_info(item)
+    return info["pts"] if info else 0.0
+
+
+def unique_unrated(item):
+    """Hook for Mordecai: the special lines of a unique that unique_effects.json doesn't rate."""
+    info = unique_info(item)
+    return list(info["unrated"]) if info else []
+
+
+def mordecai_question(item, line):
+    return (f"My {PROF['title']} found {item.get('name', 'a unique')} ({item.get('base', '')}). "
+            f"What does its special effect \"{line}\" do for my build?")
+
+
+def ask_mordecai(item_text, question):
+    """Pass a question about an item to the Mordecai tab. Returns False when Mordecai isn't installed.
+    The Mordecai tab registers itself with: <gear scout module>.MORDECAI_HOOK = fn(item_text, question)."""
+    hook = MORDECAI_HOOK
+    if callable(hook):
+        hook(item_text, question)
+        return True
+    return False
+
+
+def _short(s, n=70):
+    return s if len(s) <= n else s[:n - 1].rstrip() + "…"
+
+
+def _effect_text(r):
+    sign = lambda v: f"{'+' if v > 0 else ''}{fmt(v)}"
+    why = r["reason"]
+    if r["verdict"] == "useless":
+        return f"does nothing for {PROF['title']}" + (f" ({why})" if why else "")
+    if r["verdict"] == "conflict":
+        return f"works against your build: {why or 'see the item'} ({sign(r['pts'])})"
+    if r["verdict"] == "enabling":
+        return f"build-enabling, rated {sign(r['pts'])} for your build" + (f" ({why})" if why else "")
+    return f"rated {sign(r['pts'])} for your build" + (f" ({why})" if why else "")
+
+
+def unique_item_lines(item):
+    """Verdict lines for a copied unique's special effects (layer 2 ratings, layer 3 'Ask Mordecai')."""
+    info = unique_info(item)
+    if not info:
+        return []
+    out = [f"Special effect: {_short(r['short'])} — {_effect_text(r)}" for r in info["rated"]]
+    out += [f"Special effect not rated — Ask Mordecai: {_short(s)}" for s in info["unrated"]]
+    return out
+
+
+def unique_loss_lines(old, item=None):
+    """What you give up when a worn unique with a rated special effect is replaced."""
+    info = unique_info(old)
+    if not info or (item is not None and old.get("id") == item.get("id")):
+        return []
+    out = []
+    for r in info["rated"]:
+        if r["verdict"] == "useless" or abs(r["pts"]) < 0.5:
+            continue
+        if r["pts"] > 0:
+            tail = " Keep it unless you are moving off this setup." if r["verdict"] == "enabling" else ""
+            out.append(f"You lose {old['name']}'s special effect: {_short(r['short'])} (-{fmt(r['pts'])}).{tail}")
+        else:
+            out.append(f"You drop {old['name']}'s {_short(r['short'])}, which works against your build "
+                       f"(+{fmt(-r['pts'])}).")
+    return out
+
+
+def unidentified_unique_note(item):
+    """An unidentified unique shows only its base: name the uniques it could be."""
+    if not item or (item.get("rarity") or "").lower() != "unique" or item.get("name") != item.get("base"):
+        return []
+    cands = sorted({u["name"] for u in _tables()["by_base"].get((item.get("base") or "").lower(), [])})
+    if not cands:
+        return []
+    return ["Unidentified unique: could be " + ", ".join(cands) + ". Identify it, then copy it again."]
+
+
 # ----------------------------------------------------------------- value model
 # Every stat is turned into "points" on one scale so damage, life and resistances can be
 # weighed against each other.  1 point ~ 1 maximum life.  All weights are rough, on purpose:
@@ -1098,7 +1329,7 @@ def set_profile(sel, base_res):
             "spirit": g("spirit"), "mana": g("mana") + g("mana_pct") * CHAR["Mana"] / 100,
             "str": g("str"), "dex": g("dex"), "int": g("int"),
             "charm": charm_slots_of(belt) if belt else 0, "res": res, "max_res": max_res,
-            "misc": {k: g(k) for k in MISC_W}}
+            "misc": {k: g(k) for k in MISC_W}, "unique": sum(unique_points(i) for i in items)}
 
 
 def profile_points(pr, target):
@@ -1110,7 +1341,7 @@ def profile_points(pr, target):
             "spirit": pr["spirit"] * W_SPIRIT, "mana": pr["mana"] * W_MANA,
             "attr": (pr["str"] + pr["dex"] + pr["int"]) * W_ATTR,
             "charm": pr["charm"] * W_CHARM_SLOT, "res": res_points(pr["res"], target, pr["max_res"]),
-            "other": other}
+            "other": other, "unique": pr.get("unique", 0.0)}
 
 
 def compare_sets(cur, new, base_res, target):
@@ -1193,7 +1424,7 @@ def comparison_rows(a, b, parts, dmg_pct, res_known):
 def points_breakdown(parts):
     names = {"dmg": "damage", "life": "life", "es": "ES", "armour": "armour", "evasion": "evasion",
              "move": "move speed", "spirit": "spirit", "mana": "mana", "attr": "attributes",
-             "charm": "charm slots", "res": "resistances", "other": "other"}
+             "charm": "charm slots", "res": "resistances", "other": "other", "unique": "unique effect"}
     bits = [f"{names.get(k, k)} {'+' if v > 0 else ''}{fmt(v)}" for k, v in
             sorted(parts.items(), key=lambda kv: -abs(kv[1])) if abs(v) >= 0.5]
     return "Points: " + (", ".join(bits) if bits else "no change")
@@ -1253,6 +1484,10 @@ def _mod_changes(item, old, slot):
     new_g = item["stats"]["generic"]
     sts = [item["stats"]] + ([old["stats"]] if old else [])
     detail, other, unscored = [], [], []
+    special = {norm_line(l) for it in (item, old) for l in ((unique_info(it) or {}).get("special") or [])}
+
+    def unscored_note(k, note):
+        return "  (unique special effect, see above)" if norm_line(k) in special else note
     for k in sorted(set(old_g) | set(new_g)):
         a_, b_ = old_g.get(k, 0.0), new_g.get(k, 0.0)
         if abs(b_ - a_) < 0.01:
@@ -1265,7 +1500,7 @@ def _mod_changes(item, old, slot):
         elif kind == "other":
             other.append(f"{sign} {text}{note}")
         elif kind == "unscored":
-            unscored.append(f"{sign} {text}{note}")
+            unscored.append(f"{sign} {text}{unscored_note(k, note)}")
         elif note:
             other.append(f"{sign} {text}{note}")
     # lines without numbers ("Attacks Chain an additional time") aren't in the generic table
@@ -1274,6 +1509,8 @@ def _mod_changes(item, old, slot):
     for m in sorted(plain_new ^ plain_old):
         sign = "+" if m in plain_new else "-"
         kind, note = _line_kind(m, sts, slot)
+        if kind == "unscored":
+            note = unscored_note(m, note)
         (detail if kind == "dmg" else other if kind in ("other", "table") else unscored).append(f"{sign} {m}{note}")
     if detail:
         out.append("Damage changes:")
@@ -1353,12 +1590,15 @@ def evaluate_ring(item, state):
         else:
             out.append(f"NOT AN UPGRADE (Ring: keep both)  {sign(pick['pts'])} points")
             out.append(f"  Worse than both rings. Ctrl+V would replace {pick['slot']}.")
+    out += unidentified_unique_note(item) + unique_item_lines(item)
     for tr in trials:
         out.append("")
         out.append(f"vs {tr['slot']} ({name(tr)}): {tr['word']}  {sign(tr['pts'])} points")
         if tr["word"] == "SIDEGRADE" and tr["warn"] and tr["pts"] >= UP_PTS:
             out.append("  (would be an upgrade if you fix the problem below elsewhere)")
         out += ["- " + w for w in tr["warn"]]
+        if tr["old"]:
+            out += unique_loss_lines(tr["old"], item)
         out += comparison_rows(tr["pa"], tr["pb"], tr["parts"], tr["dmg_pct"], res_now is not None)
         out.append(points_breakdown(tr["parts"]))
         out += _mod_changes(item, tr["old"], "Ring")
@@ -1408,6 +1648,9 @@ def evaluate(item, state):
     if CASTER and slot == PROF["offhand"] and is_two_handed(cur.get(PROF["weapon"])):
         out.append("  (you're using a staff; this needs a one-hand weapon with it)")
     out += ["- " + w for w in warn]
+    out += unidentified_unique_note(item) + unique_item_lines(item)
+    if old:
+        out += unique_loss_lines(old, item)
     out += comparison_rows(pa, pb, parts, dmg_pct, res_now is not None)
     out.append(points_breakdown(parts))
     if res_now is None:
@@ -1709,6 +1952,9 @@ def best_set_lines(state):
                 d = new["stats"]["res"][e] - os_["res"][e]
                 if d:
                     bits.append(f"{'+' if d > 0 else ''}{fmt(d)}% {e.lower()}")
+        d = unique_points(new) - (unique_points(old) if old else 0.0)
+        if abs(d) >= 0.5:
+            bits.append(f"{'+' if d > 0 else ''}{fmt(d)} unique effect")
         out.append((f"{s}: {new['name']}", "good"))
         if bits:
             out.append(("    " + ", ".join(bits), "good"))
@@ -1758,6 +2004,9 @@ def history_lines(state):
                      else f"  {charm_info(it)['trigger'][:28]}" if slot == "Charm"
                      else ring_note(it, state, ring_ctx) if slot == "Ring" and it["id"] not in worn
                      else f"  life {fmt(item_life(it['stats']))}")
+            ue = unique_points(it)
+            if abs(ue) >= 0.5:
+                extra += f"  effect {'+' if ue > 0 else ''}{fmt(ue)}"
             tag = "dim" if it["id"] in worn else "good" if it["id"] in chosen else "dim"
             out.append((f" {mark}{it['name'][:30]}{extra}", tag, it["raw"]))
     return out
@@ -1776,6 +2025,14 @@ def ring_note(item, state, ctx=None):
 def verdict_tag(line):
     if line.startswith("Not gear"):
         return "bad"
+    if line.startswith(("Special effect", "You lose", "You drop", "Unidentified unique")):
+        if "not rated" in line or line.startswith("Unidentified"):
+            return "mid"
+        if "works against" in line or line.startswith("You lose"):
+            return "bad"
+        if "does nothing" in line:
+            return "dim"
+        return "good"
     if line.startswith("vs Ring"):
         word = line.split("): ", 1)[-1]
         return "bad" if word.startswith("NOT AN UPGRADE") else "good" if word.startswith("UPGRADE") else "mid"
@@ -2133,6 +2390,19 @@ def run_gui():
     side_raw = {}
 
     # ---------- rendering
+    body.tag_config("mlink", foreground=C_GOLD, underline=True)
+    body.tag_bind("mlink", "<Enter>", lambda e: body.config(cursor="hand2"))
+    body.tag_bind("mlink", "<Leave>", lambda e: body.config(cursor="xterm"))
+
+    def ask_mordecai_click(item_text, question):
+        try:
+            if ask_mordecai(item_text, question):
+                return
+        except Exception as ex:                          # a broken hook must not take the Gear tab down
+            set_status(f"Mordecai couldn't take the question: {ex}")
+            return
+        set_status("Mordecai is coming in the next update.")
+
     def show(lines, item=None, note=None):
         body.config(state="normal"); body.delete("1.0", "end")
         if item:
@@ -2162,6 +2432,15 @@ def run_gui():
             tag = verdict_tag(l)
             if l.startswith("vs Ring"):                   # one section per worn ring
                 body.insert("end", l + "\n", (tag, "sect"))
+                continue
+            if "Ask Mordecai" in l and item:                # layer 3: a clickable link to the Mordecai tab
+                pre, _, rest = l.partition("Ask Mordecai")
+                link = f"mlink{i}"
+                q = mordecai_question(item, rest.lstrip(": ").strip())
+                body.insert("end", pre, (tag,) if tag else ())
+                body.insert("end", "Ask Mordecai", ("mlink", link))
+                body.insert("end", rest + "\n", (tag,) if tag else ())
+                body.tag_bind(link, "<Button-1>", lambda e, raw=item["raw"], q=q: ask_mordecai_click(raw, q))
                 continue
             if i == 0 and tag in ("good", "mid", "bad"):
                 head, _, detail = l.partition("  ")
@@ -2340,7 +2619,7 @@ def run_gui():
             show(evaluate(better, state), better, "best pick from your recent checks")
         elif it:
             last["item"] = it
-            show(["Currently equipped."] + ["  " + m for m in it["mods"]], it)
+            show(["Currently equipped."] + ["  " + m for m in it["mods"]] + unique_item_lines(it), it)
         else:
             show([f"{slot} is empty.", "Ctrl+C the item you wear there, then Ctrl+V."])
 
