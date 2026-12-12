@@ -1,3 +1,6 @@
+1.0.1 - 2026-12-12
+- Smaller download: owner-only files are no longer included.
+
 1.0.0 - 2026-12-12
 - First shared release. One app for all three builds, with an Update button.
 - Pick your build on first launch; "Change build..." keeps each build's gear separate.
