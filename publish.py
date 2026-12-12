@@ -189,6 +189,8 @@ def main():
     print(f"Version {old} -> {new} on branch {branch}")
     print(f"Changelog: {line}")
     print(f"Files shipped to players ({len(manifest)}): {', '.join(manifest)}")
+    if branch != "main" and not a.no_push:
+        print(f"Warning: you are on branch {branch}; players only update from main, so it won't be pushed.")
     if a.dry_run:
         print("\nDry run: nothing changed.")
         return
@@ -217,6 +219,8 @@ def main():
     if a.no_push:
         print("Not pushed (--no-push).")
         return
+    if branch != "main":
+        sys.exit(f"Committed on branch {branch}, not pushed: players only update from main.")
     refuse_if_unsafe("before push")
     r = subprocess.run(["git", "push", "origin", branch], cwd=HERE)
     if r.returncode != 0:
