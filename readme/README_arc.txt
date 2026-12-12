@@ -26,7 +26,11 @@ HOW IT JUDGES (this build)
 - Wand / staff and focus: + levels to lightning or all spell skills matter most, then spell
   damage, lightning damage, cast speed, "gain % as extra lightning/elemental", added lightning
   damage to spells, a little for spell crit and mana. 10%+ better = upgrade.
-  A staff is compared against your wand + focus together. A sceptre goes in the off hand.
+  A staff is compared against your wand + focus together.
+- Off hand = a focus (energy shield + spell mods). A sceptre there costs damage, so it's
+  flagged as the wrong item type, never shown as an upgrade, and its Spirit isn't scored.
+  Sceptre mods that buff allies or minions don't count for you either. On the Crafting tab
+  a sceptre base says "craft on a focus instead".
 - Bows, crossbows, quivers, quarterstaves, spears, maces: can't be used by this build.
 - Armour and jewellery: life + energy shield + resistances. Resistance counts fully up to
   the target (30% in the campaign, 75% in maps). Never an upgrade if it drops fire, cold
