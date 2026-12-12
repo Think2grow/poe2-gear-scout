@@ -16,7 +16,7 @@ Supported builds: Lightning Arrow Deadeye, ED Contagion Lich, Arc Sorceress.
 ## What it does not do
 
 - It never presses keys, clicks or reads game memory. It only reads text you copy to the clipboard, which the game itself puts there.
-- It does not send your gear, saves or prices anywhere. The only network requests are: the update check (this repository on GitHub), item pictures, and Path of Building links you paste in yourself.
+- It does not send your gear, saves or prices anywhere. The only network requests are: the update check (this repository on GitHub), item pictures, Path of Building links you paste in yourself, and currency prices from poe.ninja (plus the trade league list from pathofexile.com) for the Crafting tab. Those price requests carry nothing about you.
 - It does not collect any personal data.
 
 ## Install
@@ -33,7 +33,7 @@ Full instructions for each build are in the `readme` folder.
 
 ## Your files
 
-These stay on your PC, are never uploaded, and are never replaced by an update: `profile.json`, `gear_scout_save.json`, `prices.json` and the `icons` folder.
+These stay on your PC, are never uploaded, and are never replaced by an update: `profile.json`, `gear_scout_save.json`, `prices.json`, `prices_live_cache.json` and the `icons` folder.
 
 ## Credits and data
 
