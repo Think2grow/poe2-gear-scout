@@ -1432,6 +1432,10 @@ def analyse(item, state):
         tag = "good" if r["net"] > 1 and r["better"] >= 0.2 else "bad" if r["net"] < -1 else "mid"
         upg = f"  upgrade {r['upgrade']:.0%}" if now < G.UP_PTS else ""
         out.append((f"{opt['name']}", tag))
+        if opt["kind"] == "essence_rare":
+            side = {"p": "prefix", "s": "suffix"}.get((opt.get("fx") or {}).get("side"))
+            out.append((f"    works on Rare items: removes one random {side or 'mod'}, then adds its own "
+                        "(Lesser, normal and Greater essences only work on Magic items)", "dim"))
         out.append((f"    helps {r['better']:.0%}  hurts {r['worse']:.0%}{upg}  avg {_sgn(r['ev'])}"
                     f"  ·  costs {fmt_cost(r['cost'])}  ·  worth it {_sgn(r['net'])}", tag))
     rest = results[SHOW_OPTIONS:]
