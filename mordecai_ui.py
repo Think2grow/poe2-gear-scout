@@ -153,6 +153,10 @@ class MordecaiTab:
         btn(bar, "New conversation", self._new_conversation)
         dis = tk.Label(bar, text="Disconnect", bg=C["panel"], fg=C["dim"], font=F["small"], cursor="hand2")
         dis.pack(side="right", padx=(0, 4))
+        self.model_lbl = tk.Label(bar, bg=C["panel"], fg=C["gold"], font=F["small"], cursor="hand2")
+        self.model_lbl.pack(side="right", padx=(0, 14))
+        self.model_lbl.bind("<Button-1>", self._model_menu)
+        self._show_model()
         dis.bind("<Button-1>", lambda e: self._disconnect())
         dis.bind("<Enter>", lambda e: dis.config(fg=C["head"]))
         dis.bind("<Leave>", lambda e: dis.config(fg=C["dim"]))
@@ -461,6 +465,31 @@ class MordecaiTab:
     def _stop(self):
         if self.busy and self.chat:
             self.chat.stop()
+
+    def _show_model(self):
+        m = M.load_settings(self.app_dir)["model"]
+        label = next((l for i, l, _ in M.MODEL_CHOICES if i == m), M.model_name(m))
+        self.model_lbl.config(text=f"Model: {label} \u25be")
+
+    def _model_menu(self, event):
+        tk = self.tk
+        menu = tk.Menu(self.root, tearoff=0, bg=self.C["panel"], fg=self.C["text"],
+                       activebackground=self.C["edge"], activeforeground=self.C["head"], font=self.F["small"])
+        cur = M.load_settings(self.app_dir)["model"]
+        for mid, label, note in M.MODEL_CHOICES:
+            menu.add_command(label=("\u2713 " if mid == cur else "   ") + f"{label}  ({note})",
+                             command=lambda mid=mid: self._set_model(mid))
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+    def _set_model(self, mid):
+        if self.busy:
+            return
+        M.save_setting(self.app_dir, "model", mid)
+        self._show_model()
+        self._update_status()
 
     def _update_status(self):
         s = M.load_settings(self.app_dir)

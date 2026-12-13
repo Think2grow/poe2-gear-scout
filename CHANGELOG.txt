@@ -1,3 +1,4 @@
+- Mordecai costs less: model picker in the Mordecai tab (Sonnet 5.5 is the new default; Opus 5.5 and Haiku 5.5 available), its cache lasts an hour between questions, and your character details are not resent when nothing changed.
 - Text size (A- / A+) and text color settings in the top bar; text is larger by default.
 - "Stay on top" is now a switch and starts off, so other windows can cover Gear Scout.
 - Save as equipped is now Ctrl+X (was Ctrl+V), so pasting never saves an item by accident.

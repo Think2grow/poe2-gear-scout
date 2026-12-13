@@ -38,17 +38,25 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 FALLBACK_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1")
 
 DEFAULT_SETTINGS = {
-    "model": "claude-opus-5-5",      # claude-sonnet-5-5 costs about half; claude-haiku-5-5 far less
+    "model": "claude-sonnet-5-5",    # about half of Opus 5.5; picked in the Mordecai tab
     "effort": "medium",              # low | medium | high: how hard the model thinks
     "max_tokens": 32000,             # per reply (thinking included); only what is used is billed
-    "history_token_budget": 60000,   # older turns are dropped past this many input tokens
+    "history_token_budget": 40000,   # older turns are dropped past this many input tokens
     "web_search": True,
-    "web_search_max_uses": 5,        # per request ($10 per 1,000 searches)
+    "web_search_max_uses": 3,        # per request ($10 per 1,000 searches)
+    "cache_ttl": "1h",               # "1h" keeps the cache between questions asked minutes apart; "5m" is cheaper per write
+    "settings_version": 2,
     "fallbacks": True,               # if the model declines, Anthropic retries on another model
     "max_tool_rounds": 12,           # local tool calls per question
 }
 
+# The models offered in the Mordecai tab, cheapest last. (id, label, rough cost per question)
+MODEL_CHOICES = [("claude-opus-5-5", "Opus 5.5", "best, about 6-10 cents a question"),
+                 ("claude-sonnet-5-5", "Sonnet 5.5", "recommended, about 3-5 cents"),
+                 ("claude-haiku-5-5", "Haiku 5.5", "cheapest, under 1 cent, simpler answers")]
+
 # USD per million tokens: input, 5-minute cache write, cache read, output (Anthropic pricing page).
+# A 1-hour cache write costs 2x input instead of 1.25x.
 PRICES = {
     "claude-opus-5-5": (4.00, 5.00, 0.20, 20.00),
     "claude-sonnet-5-5": (2.00, 2.50, 0.10, 10.00),
@@ -151,6 +159,15 @@ def delete_key(app_dir=None):
 
 # ---------------------------------------------------------------- settings
 
+def save_setting(app_dir, key, value):
+    """Change one setting (the model picker uses this) and keep the rest of the file."""
+    p = _path(app_dir, SETTINGS_FILE)
+    s = load_settings(app_dir)
+    s[key] = value
+    _write_json(p, s)
+    return load_settings(app_dir)
+
+
 def load_settings(app_dir=None, write_defaults=False):
     p = _path(app_dir, SETTINGS_FILE)
     doc = _read_json(p)
@@ -164,6 +181,22 @@ def load_settings(app_dir=None, write_defaults=False):
             _write_json(p, s)
         except OSError:
             pass
+    if isinstance(doc, dict) and int(doc.get("settings_version", 1) or 1) < 2:
+        # settings written before 1.1 hold the old defaults: move them to the cheaper ones once
+        if doc.get("model") == "claude-opus-5-5":
+            s["model"] = DEFAULT_SETTINGS["model"]
+        for k, old in (("history_token_budget", 60000), ("web_search_max_uses", 5)):
+            if doc.get(k) == old:
+                s[k] = DEFAULT_SETTINGS[k]
+        s["settings_version"] = 2
+        try:
+            _write_json(p, s)
+        except OSError:
+            pass
+    if s["model"] not in PRICES:
+        s["model"] = DEFAULT_SETTINGS["model"]
+    if s["cache_ttl"] not in ("5m", "1h"):
+        s["cache_ttl"] = DEFAULT_SETTINGS["cache_ttl"]
     if s["effort"] not in ("low", "medium", "high", "xhigh", "max"):
         s["effort"] = DEFAULT_SETTINGS["effort"]
     s["max_tokens"] = max(1024, min(int(s["max_tokens"]), 128000))
@@ -652,6 +685,16 @@ class ToolBox:
         out["mods"] = it["mods"][:14]
         return out
 
+    def _still_in_history(self, text):
+        for m in getattr(self.session, "messages", None) or []:
+            c = m.get("content")
+            if m.get("role") != "user" or isinstance(c, str):
+                continue
+            for b in c or []:
+                if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("content") == text:
+                    return True
+        return False
+
     # ---------------- tools
     def get_character(self):
         G, st = self.G, self.get_state() or {}
@@ -858,7 +901,11 @@ class ToolBox:
         except Exception as ex:
             return f"Tool failed: {type(ex).__name__}: {ex}", True
         is_err = isinstance(res, dict) and "error" in res and len(res) <= 2
-        text = json.dumps(res, ensure_ascii=False)
+        text = json.dumps(res, ensure_ascii=False, separators=(",", ":"))
+        if name == "get_character" and not is_err and self._still_in_history(text):
+            # same as an earlier result Claude can still see: don't pay to send it again
+            return ('{"unchanged":"Same as your earlier get_character result in this conversation '
+                    '(gear, resistances and tree have not changed). Use that one."}'), False
         if len(text) > MAX_TOOL_RESULT_CHARS:
             text = text[:MAX_TOOL_RESULT_CHARS] + " ... [cut: ask with narrower words or a lower limit]"
         return text, is_err
@@ -903,15 +950,20 @@ sentences; never use phrases like "honestly", "to be honest", "frankly", "candid
 
 def build_request(settings, system_text, messages, container=None):
     model = settings["model"]
+    cc = {"type": "ephemeral"}
+    if settings.get("cache_ttl") == "1h":
+        cc["ttl"] = "1h"
     body = {
         "model": model,
         "max_tokens": int(settings["max_tokens"]),
         "stream": True,
-        "system": [{"type": "text", "text": system_text, "cache_control": {"type": "ephemeral"}}],
+        # tools + system never change: one breakpoint after them, then automatic caching of the conversation.
+        # Both use the same TTL (a longer TTL may not follow a shorter one).
+        "system": [{"type": "text", "text": system_text, "cache_control": cc}],
         "tools": tool_definitions(settings),
         "messages": messages,
         "output_config": {"effort": settings["effort"]},
-        "cache_control": {"type": "ephemeral"},          # caches the growing conversation too
+        "cache_control": cc,                             # caches the growing conversation too
     }
     if settings.get("fallbacks", True) and model in FALLBACK_MODELS:
         body["fallbacks"] = "default"
@@ -1126,10 +1178,13 @@ def cost_of(usage, model):
     u = usage or {}
     inp = int(u.get("input_tokens") or 0)
     cw = int(u.get("cache_creation_input_tokens") or 0)
+    cc = u.get("cache_creation") or {}
+    cw_1h = min(cw, int(cc.get("ephemeral_1h_input_tokens") or 0))
+    cw -= cw_1h
     cr = int(u.get("cache_read_input_tokens") or 0)
     out = int(u.get("output_tokens") or 0)
     searches = int(((u.get("server_tool_use") or {}).get("web_search_requests")) or 0)
-    return (inp * p[0] + cw * p[1] + cr * p[2] + out * p[3]) / 1e6 + searches * WEB_SEARCH_USD
+    return (inp * p[0] + cw * p[1] + cw_1h * p[0] * 2 + cr * p[2] + out * p[3]) / 1e6 + searches * WEB_SEARCH_USD
 
 
 # ================================================================ HTTP

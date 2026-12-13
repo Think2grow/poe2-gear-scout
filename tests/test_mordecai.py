@@ -120,7 +120,7 @@ class KeyStorage(TmpDir):
 
     def test_settings_defaults_and_bad_values(self):
         s = M.load_settings(self.dir, write_defaults=True)
-        self.assertEqual(s["model"], "claude-opus-5-5")
+        self.assertEqual(s["model"], "claude-sonnet-5-5")
         self.assertTrue(os.path.exists(os.path.join(self.dir, M.SETTINGS_FILE)))
         with open(os.path.join(self.dir, M.SETTINGS_FILE), "w") as f:
             json.dump({"model": "claude-sonnet-5-5", "effort": "silly", "max_tokens": "lots", "zzz": 1}, f)
@@ -175,10 +175,12 @@ class RequestShape(unittest.TestCase):
     def test_body(self):
         msgs = [{"role": "user", "content": [{"type": "text", "text": "hi"}]}]
         b = M.build_request(self.s, self.sys, msgs)
-        self.assertEqual(b["model"], "claude-opus-5-5")
+        self.assertEqual(b["model"], "claude-sonnet-5-5")
         self.assertTrue(b["stream"])
-        self.assertEqual(b["system"][-1]["cache_control"], {"type": "ephemeral"})
-        self.assertEqual(b["cache_control"], {"type": "ephemeral"})
+        self.assertEqual(b["system"][-1]["cache_control"], {"type": "ephemeral", "ttl": "1h"})
+        self.assertEqual(b["cache_control"], {"type": "ephemeral", "ttl": "1h"})
+        b5 = M.build_request(dict(self.s, cache_ttl="5m"), self.sys, msgs)
+        self.assertEqual(b5["cache_control"], {"type": "ephemeral"})
         self.assertEqual(b["output_config"], {"effort": "medium"})
         self.assertEqual(b["fallbacks"], "default")
         for banned in ("thinking", "temperature", "top_p", "top_k", "tool_choice"):
@@ -396,6 +398,20 @@ class Tools(TmpDir):
         self.assertTrue(res["path"][0]["allocated"])
         ch, _ = self.run_tool("get_character", {})
         self.assertGreater(ch["path_of_building"]["passive_tree"]["points"], 0)
+
+    def test_repeat_character_is_not_resent(self):
+        text, _ = self.box.run("get_character", {})
+        self.session.messages = [{"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "t1", "content": text}]}]
+        again, err = self.box.run("get_character", {})
+        self.assertFalse(err)
+        self.assertIn("unchanged", again)
+        self.state["act"] = 5                                   # something changed: full result again
+        changed, _ = self.box.run("get_character", {})
+        self.assertNotIn("unchanged", changed)
+        self.session.messages = []                              # trimmed away: send it in full
+        self.state["act"] = self.state.get("act")
+        self.assertNotIn("unchanged", self.box.run("get_character", {})[0])
 
     def test_path_from_class_start(self):
         self.state["pob"] = {"class": "Witch"}
@@ -640,3 +656,31 @@ class Loop(TmpDir):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CostSaving(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_old_settings_move_to_cheaper_defaults_once(self):
+        with open(os.path.join(self.dir, M.SETTINGS_FILE), "w") as f:
+            json.dump({"model": "claude-opus-5-5", "history_token_budget": 60000, "web_search_max_uses": 5}, f)
+        s = M.load_settings(self.dir)
+        self.assertEqual((s["model"], s["history_token_budget"], s["web_search_max_uses"]),
+                         ("claude-sonnet-5-5", 40000, 3))
+        M.save_setting(self.dir, "model", "claude-opus-5-5")      # a player who picks Opus again keeps it
+        self.assertEqual(M.load_settings(self.dir)["model"], "claude-opus-5-5")
+
+    def test_one_hour_cache_writes_priced_at_double_input(self):
+        u = {"cache_creation_input_tokens": 1000000, "cache_creation": {"ephemeral_1h_input_tokens": 1000000}}
+        self.assertAlmostEqual(M.cost_of(u, "claude-sonnet-5-5"), 4.00)
+        u5 = {"cache_creation_input_tokens": 1000000}
+        self.assertAlmostEqual(M.cost_of(u5, "claude-sonnet-5-5"), 2.50)
+
+    def test_unknown_model_falls_back(self):
+        with open(os.path.join(self.dir, M.SETTINGS_FILE), "w") as f:
+            json.dump({"model": "gpt-9", "settings_version": 2}, f)
+        self.assertEqual(M.load_settings(self.dir)["model"], "claude-sonnet-5-5")
