@@ -461,11 +461,18 @@ class GameData:
         if n.get("s"):
             out["stats"] = n["s"]
         base = self.tree()["nodes"][nid]
-        if base.get("o") and not self._variant_key(base):
+        if base.get("o") and not (self._cls or self._asc):
             # class unknown: say which classes see another notable here
             other = {k: v["n"] for k, v in base["o"].items() if v.get("n")}
             if other:
                 out["name_for_class"] = other
+        elif base.get("o"):
+            key = self._variant_key(base)
+            other = {k: v["n"] for k, v in base["o"].items() if k != key and v.get("n") and v["n"] != n["n"]}
+            if base["n"] != n["n"]:
+                other["other classes"] = base["n"]
+            if other:
+                out["other_classes_see"] = other
         if allocated is not None:
             out["allocated"] = nid in allocated
         if dist is not None and nid in dist and nid not in (allocated or ()):
@@ -512,6 +519,17 @@ class GameData:
         big = [h for h in hits if t["nodes"][h]["k"] in ("notable", "keystone", "jewel")]
         return (big or hits)[:20]
 
+    def class_of(self, name):
+        """(class, ascendancy) for a class or ascendancy name, case-insensitive; None if unknown."""
+        s = (name or "").strip().lower()
+        for cls, ascs in (self.tree().get("classes") or {}).items():
+            if cls.lower() == s:
+                return cls, None
+            for a in ascs:
+                if a.lower() == s:
+                    return cls, a
+        return None
+
     def start_nodes(self, char_class):
         out = []
         for nid, n in self.tree()["nodes"].items():
@@ -524,7 +542,7 @@ class GameData:
         base = self.tree()["nodes"][nid]
         n = self.node(nid)
         parts = [n["n"]] + list(n.get("s", []))
-        if base.get("o") and not self._variant_key(base):
+        if base.get("o") and not (self._cls or self._asc):
             for v in base["o"].values():
                 parts += [v.get("n", "")] + list(v.get("s", []))
         return " ".join(parts).lower()
@@ -704,12 +722,18 @@ class GameData:
 
 # ================================================================ tools
 
+TREE_TOOLS = ("search_passives", "get_passive", "path_between", "nearby_notables")
+
 def _schema(props, required=()):
     return {"type": "object", "properties": props, "required": list(required), "additionalProperties": False}
 
 
 _S = {"type": "string"}
 _I = {"type": "integer"}
+
+_FOR_CLASS = ("Plan for this class or ascendancy instead of the player's own (e.g. 'Witch' or 'Lich' when the "
+              "player asks about a build they don't play). Some notables are a different node per class, so set "
+              "it whenever the build being discussed isn't the player's current character.")
 
 TOOL_DEFS = [
     {"name": "get_character",
@@ -729,19 +753,19 @@ TOOL_DEFS = [
      "input_schema": _schema({"query": _S,
                               "kind": {"type": "string", "enum": ["keystone", "notable", "small", "attribute", "jewel"]},
                               "ascendancy": dict(_S, description="Only this ascendancy's nodes, e.g. Stormweaver"),
-                              "limit": _I}, ["query"])},
+                              "limit": _I, "for_class": dict(_S, description=_FOR_CLASS)}, ["query"])},
     {"name": "get_passive",
      "description": "Full details of a passive node by exact name or id: stats, neighbors, whether it is allocated and "
                     "how many points away it is.",
-     "input_schema": _schema({"name_or_id": _S}, ["name_or_id"])},
+     "input_schema": _schema({"name_or_id": _S, "for_class": dict(_S, description=_FOR_CLASS)}, ["name_or_id"])},
     {"name": "path_between",
      "description": "Cheapest path of passive points to a node. Leave 'from' empty to path from the player's allocated "
                     "tree (or their class start). Returns every node on the way and points_needed.",
-     "input_schema": _schema({"to": _S, "from": _S}, ["to"])},
+     "input_schema": _schema({"to": _S, "from": _S, "for_class": dict(_S, description=_FOR_CLASS)}, ["to"])},
     {"name": "nearby_notables",
      "description": "Notables, keystones and jewel sockets reachable from the player's allocated tree within max_points, "
                     "nearest first, optionally filtered by words in the name or stats. Needs an imported PoB tree.",
-     "input_schema": _schema({"max_points": _I, "query": _S}, [])},
+     "input_schema": _schema({"max_points": _I, "query": _S, "for_class": dict(_S, description=_FOR_CLASS)}, [])},
     {"name": "search_gems",
      "description": "Search PoE2 1.0 skill and support gems by name, tags or description words.",
      "input_schema": _schema({"query": _S, "support": {"type": "boolean"}, "limit": _I}, ["query"])},
@@ -952,6 +976,37 @@ class ToolBox:
             self.data.set_variant(*self.player_class())
         except Exception:
             pass
+
+    def _other_class(self, for_class):
+        """(class, ascendancy) asked for, when it isn't the player's own character; else None."""
+        want = self.data.class_of(for_class) if (for_class or "").strip() else None
+        if not want:
+            return None
+        cls, asc = self.player_class()
+        if want[0] == cls and (want[1] is None or want[1] == asc):
+            return None
+        return want
+
+    def _tree_for_class(self, name, data):
+        """A tree tool run for another class: its node versions, its start, none of the player's points."""
+        d = self.data
+        cls, asc = self._other_class(data.get("for_class"))
+        d.set_variant(cls, asc)
+        try:
+            if name == "search_passives":
+                res = d.search_passives(data["query"], data.get("kind"), data.get("ascendancy") or None, None,
+                                        min(int(data.get("limit", 12)), 30))
+                return res or {"matches": [], "note": "No passive matches all those words."}
+            if name == "get_passive":
+                return d.get_passive(data["name_or_id"]) or \
+                    {"error": f"No passive named {data['name_or_id']!r}. Try search_passives."}
+            if name == "path_between":
+                return dict(d.path_between(data.get("from") or "", data["to"], None, cls), for_class=asc or cls)
+            res = d.nearby_notables(set(d.start_nodes(cls)), min(int(data.get("max_points", 8)), 20),
+                                    data.get("query"))
+            return {"from": f"the {cls} start", "for_class": asc or cls, "notables": res}
+        finally:
+            self._set_variant()
 
     def _item_summary(self, raw):
         it = self.G.parse_item(raw) if raw else None
@@ -1219,6 +1274,12 @@ class ToolBox:
                 res = self.get_character()
             elif name == "score_item":
                 res = self.score_item(data["item_text"])
+            elif name in TREE_TOOLS and (data.get("for_class") or "").strip() and \
+                    d.class_of(data["for_class"]) is None:
+                res = {"error": f"Unknown class or ascendancy {data['for_class']!r}. Classes: "
+                                + ", ".join(d.tree().get("classes") or {})}
+            elif name in TREE_TOOLS and self._other_class(data.get("for_class")):
+                res = self._tree_for_class(name, data)
             elif name == "search_passives":
                 res = d.search_passives(data["query"], data.get("kind"), data.get("ascendancy"),
                                         self.allocated() or None, min(int(data.get("limit", 12)), 30))
@@ -1312,7 +1373,9 @@ no preamble, no recap of the question.
 path_between to suggest real, reachable nodes with the exact number of points. If it isn't imported, ask where they \
 are (class, level, the area of the tree), or suggest importing their Path of Building build in the Gear tab. \
 Some notables are a different node for each class that shares a start (and Abyssal Lich renames some Lich nodes); \
-the tools already show the player's version, so name passives only as a tool returned them, never from memory.
+the tools already show the player's version, so name passives only as a tool returned them, never from memory. \
+When the build being discussed isn't the player's current character (another class or ascendancy, a friend's build, \
+a build they might switch to), pass for_class to every tree tool so the nodes are that class's versions.
 - A guide given as a link: read it with web_fetch. If the page can't be fetched, ask the player to paste the guide's \
 text with the Paste guide button.
 - A new build. If the player wants one, ask at most three short questions (class or playstyle, budget, league \

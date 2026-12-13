@@ -405,6 +405,31 @@ class Tools(TmpDir):
         hit = self.data.search_passives("Untouchable")[0]
         self.assertEqual(hit["name_for_class"], {"Duelist": "Untouchable"})
 
+    def test_witch_sees_living_death_where_ranger_sees_rapid_recharge(self):
+        # Node 17973: Rapid Recharge for most classes, Living Death for the Witch (and so every Lich).
+        self.state["pob"] = {"class": "Ranger", "ascendancy": "Deadeye", "tree": {}}
+        res, _ = self.run_tool("get_passive", {"name_or_id": "17973"})
+        self.assertEqual(res[0]["name"], "Rapid Recharge")
+        self.assertEqual(res[0]["other_classes_see"], {"Witch": "Living Death"})
+        self.state["pob"] = {"class": "Witch", "ascendancy": "Lich", "tree": {}}
+        res, _ = self.run_tool("get_passive", {"name_or_id": "17973"})
+        self.assertEqual(res[0]["name"], "Living Death")
+        self.assertEqual(res[0]["other_classes_see"], {"other classes": "Rapid Recharge"})
+        res, _ = self.run_tool("nearby_notables", {"max_points": 20, "query": "Rapid Recharge"})
+        self.assertFalse(any(n["name"] == "Rapid Recharge" for n in res["notables"]))
+        # a Ranger asking about a Lich build: for_class gives the Witch's versions, from the Witch start
+        self.state["pob"] = {"class": "Ranger", "ascendancy": "Deadeye", "tree": {}}
+        res, _ = self.run_tool("get_passive", {"name_or_id": "17973", "for_class": "Lich"})
+        self.assertEqual(res[0]["name"], "Living Death")
+        res, _ = self.run_tool("path_between", {"to": "17973", "for_class": "lich"})
+        self.assertEqual((res["from"], res["to"], res["for_class"]), ("WITCH", "Living Death", "Lich"))
+        res, _ = self.run_tool("nearby_notables", {"max_points": 6, "for_class": "Witch"})
+        self.assertIn("Witch", res["from"])
+        res, _ = self.run_tool("get_passive", {"name_or_id": "17973"})        # back to the player's own view
+        self.assertEqual(res[0]["name"], "Rapid Recharge")
+        res, err = self.run_tool("get_passive", {"name_or_id": "17973", "for_class": "Wizard"})
+        self.assertIn("Unknown class", res["error"])
+
     def test_abyssal_lich_nodes(self):
         self.state["pob"] = {"class": "Witch", "ascendancy": "Abyssal Lich", "tree": {}}
         res, _ = self.run_tool("search_passives", {"query": "Steward of Kulemak"})
