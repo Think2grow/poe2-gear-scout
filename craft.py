@@ -1604,11 +1604,11 @@ ROLLOUT_STEPS = 8          # most crafts this plans in a row
 ROLLOUT_TIME = 2.5         # seconds spent simulating (this item + a fresh base)
 PREFERRED_DEF = {"deadeye": "ev", "lich": "es", "arc": "es"}
 DEF_NAME = {"ar": "armour", "ev": "evasion", "es": "energy shield"}
-DEF_OF_PROFILE = {"life_evasion": "ev", "life_armour": "ar", "es": "es"}    # hybrids: any defence base
+DEF_OF_PROFILE = {"life_evasion": "ev", "life_armour": "ar", "es": "es"}    # hybrids: any defense base
 
 
 def preferred_def(build=None):
-    """The defence a build wants on armour bases ("ar" / "ev" / "es"), or None for hybrid builds.
+    """The defense a build wants on armor bases ("ar" / "ev" / "es"), or None for hybrid builds.
     Shipped builds by name; a custom build from its profile's defense."""
     if build in PREFERRED_DEF:
         return PREFERRED_DEF[build]
