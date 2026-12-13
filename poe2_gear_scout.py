@@ -2103,12 +2103,34 @@ def foreground_is_game():
 
 # ----------------------------------------------------------------- window
 
-UI_VERSION = 4
+UI_VERSION = 5
+TEXT_SIZE_DEFAULT, TEXT_SIZE_MIN, TEXT_SIZE_MAX = 2, -1, 8   # points added to every font
 
 # Palette borrowed from the game's panels
 C_BG = "#0b0907"; C_PANEL = "#15110c"; C_INSET = "#0e0c09"; C_EDGE = "#4b3d27"; C_EDGE_HI = "#8a7148"
 C_GOLD = "#c8aa6e"; C_TEXT = "#c9c3b5"; C_DIM = "#7d7666"; C_GOOD = "#6fcf5f"; C_MID = "#e0b54a"; C_BAD = "#e0574f"
 C_HEAD = "#d9bf8c"
+C_TEXT_DEFAULT = C_TEXT
+
+
+def _hex_ok(c):
+    return isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c) is not None
+
+
+def _blend(a, b, t):
+    """Mix two #rrggbb colors: t=0 gives a, t=1 gives b."""
+    pa = [int(a[i:i + 2], 16) for i in (1, 3, 5)]; pb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(pa, pb))
+
+
+def apply_text_color(color):
+    """Sets the main text color, and the dimmer hint color from it, for the window about to be built."""
+    global C_TEXT, C_DIM
+    if _hex_ok(color):
+        C_TEXT = color.lower()
+        C_DIM = _blend(C_TEXT, C_BG, 0.42)
+
+
 RES_COLOR = {"Fire": "#d9573a", "Cold": "#4f8fd8", "Lightning": "#e6c642", "Chaos": "#b05fd0"}
 
 
@@ -2118,6 +2140,7 @@ def run_gui():
     import queue, threading
 
     state = load_state()
+    apply_text_color(state.get("text_color"))
     try:                                  # own taskbar icon instead of pythonw's
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PoE2GearScout")
@@ -2147,17 +2170,22 @@ def run_gui():
     except Exception:
         updater = None
     root.title(f"PoE2 Gear Scout v{updater.local_version() if updater else APP_VERSION}  ·  {PROF['title']}")
-    root.attributes("-topmost", True)
+    root.attributes("-topmost", bool(state.get("on_top", False)))
     root.configure(bg=C_BG)
     root.minsize(420, 420)
     geo = state.get("geometry") if state.get("ui_version") == UI_VERSION else None
-    root.geometry(geo or "960x900+40+40")
+    root.geometry(geo or "1240x940+40+40")
 
     fams = set(tkfont.families())
     serif = next((f for f in ("Fontin SmallCaps", "Fontin", "Palatino Linotype", "Book Antiqua", "Georgia", "DejaVu Serif") if f in fams), "TkDefaultFont")
     mono = next((f for f in ("Consolas", "DejaVu Sans Mono") if f in fams), "TkFixedFont")
-    F_TITLE = (serif, 13, "bold"); F_HEAD = (serif, 11, "bold"); F_BODY = (serif, 10); F_SMALL = (serif, 9)
-    F_NUM = (mono, 10, "bold")
+    try:
+        TS = max(TEXT_SIZE_MIN, min(TEXT_SIZE_MAX, int(state.get("text_size", TEXT_SIZE_DEFAULT))))
+    except (TypeError, ValueError):
+        TS = TEXT_SIZE_DEFAULT
+    F_TITLE = (serif, 13 + TS, "bold"); F_HEAD = (serif, 11 + TS, "bold"); F_BODY = (serif, 10 + TS); F_SMALL = (serif, 9 + TS)
+    F_NUM = (mono, 10 + TS, "bold")
+    TS_DOLL = min(TS, 1)              # slot names sit inside fixed-size boxes in the gear picture
 
     # ---------- helpers
     def panel(parent, title=None):
@@ -2167,7 +2195,7 @@ def run_gui():
         if title:
             bar = tk.Frame(inner, bg=C_PANEL)
             bar.pack(fill="x", padx=8, pady=(6, 0))
-            tk.Label(bar, text=title.upper(), bg=C_PANEL, fg=C_GOLD, font=(serif, 9, "bold")).pack(side="left")
+            tk.Label(bar, text=title.upper(), bg=C_PANEL, fg=C_GOLD, font=(serif, 9 + TS, "bold")).pack(side="left")
             tk.Frame(inner, bg=C_EDGE, height=1).pack(fill="x", padx=8, pady=(4, 0))
         return outer, inner
 
@@ -2381,12 +2409,15 @@ def run_gui():
             dp_outer.grid(row=0, column=0, columnspan=2, sticky="nsew", pady=(0, 8))
             vp_outer.grid(row=1, column=0, sticky="nsew", padx=(0, 8))
             hp_outer.grid(row=1, column=1, sticky="nsew")
-            main.columnconfigure(0, weight=1); main.columnconfigure(1, weight=1); main.rowconfigure(1, weight=1)
+            main.columnconfigure(0, weight=1); main.columnconfigure(1, weight=1)
+            # when the window is short, the gear picture gives up its spare room before the item check does
+            main.rowconfigure(0, weight=1, minsize=DH + 40); main.rowconfigure(1, weight=3, minsize=12 * (10 + TS) + 120)
         else:
             dp_outer.grid(row=0, column=0, sticky="nsew", pady=(0, 8))
             vp_outer.grid(row=1, column=0, sticky="nsew", pady=(0, 8))
             hp_outer.grid(row=2, column=0, sticky="nsew")
-            main.columnconfigure(0, weight=1); main.rowconfigure(1, weight=1); main.rowconfigure(2, weight=1)
+            main.columnconfigure(0, weight=1); main.rowconfigure(0, weight=1, minsize=DH + 40)
+            main.rowconfigure(1, weight=3, minsize=12 * (10 + TS) + 120); main.rowconfigure(2, weight=1)
     side = text_widget(hp, cursor="arrow", wrap="none", height=8, width=30)
     side.config(font=F_SMALL)
     side.pack(fill="both", expand=True, padx=8, pady=8)
@@ -2400,7 +2431,7 @@ def run_gui():
     status_lbl = tk.Label(row_status, bg=C_BG, fg=C_GOOD, font=F_SMALL, anchor="w")
     status_lbl.pack(side="left")
     undo = {"before": None}
-    undo_btn = tk.Label(row_status, text="Undo", bg=C_BG, fg=C_GOLD, font=(serif, 9, "underline"), cursor="hand2")
+    undo_btn = tk.Label(row_status, text="Undo", bg=C_BG, fg=C_GOLD, font=(serif, 9 + TS, "underline"), cursor="hand2")
     undo_btn.bind("<Button-1>", lambda e: undo_equip())
 
     def set_status(text, can_undo=False):
@@ -2582,7 +2613,7 @@ def run_gui():
                 short = {"Amulet": "Amu", "Ring 1": "Ring", "Ring 2": "Ring",
                          "Charm 1": "Charm", "Charm 2": "Charm", "Charm 3": "Charm"}.get(slot, slot.replace(" ", "\n")) if w == 1 else slot.replace(" ", "\n")
                 doll.create_text((x0 + x1) / 2, (y0 + y1) / 2, text=short, fill="#4a4234",
-                                 font=(serif, 7 if slot.startswith("Charm") else 8), justify="center")
+                                 font=(serif, (7 if slot.startswith("Charm") else 8) + TS_DOLL), justify="center")
                 continue
             a = art_for(it)
             img = get_icon(a[0], int(w * CELL) - 8, int(h * CELL) - 8) if a else None
@@ -2591,7 +2622,7 @@ def run_gui():
             else:
                 doll.create_text((x0 + x1) / 2, (y0 + y1) / 2, text=it["name"],
                                  fill=RARITY_COLOR.get(it["rarity"].lower(), C_TEXT),
-                                 font=(serif, 8), width=w * CELL - 6, justify="center")
+                                 font=(serif, 8 + TS_DOLL), width=w * CELL - 6, justify="center")
 
     def poll_icons():
         changed = False
@@ -3036,6 +3067,64 @@ def run_gui():
             messagebox.showinfo("Gear Scout", "Build changed. Start Gear Scout again to use it.", parent=root)
         root.destroy()                # not on_close: that would save this build's gear over the new save
 
+    def link(text, cmd, tip=None):    # small dim text link in the tab bar, right side
+        l = tk.Label(tabbar, text=text, bg=C_BG, fg=C_DIM, font=F_SMALL, cursor="hand2")
+        l.pack(side="right", padx=(0, 8))
+        l.bind("<Button-1>", lambda e: cmd())
+        l.bind("<Enter>", lambda e: (l.config(fg=C_HEAD), set_status(tip) if tip else None))
+        l.bind("<Leave>", lambda e: l.config(fg=C_DIM))
+        return l
+
+    def toggle_on_top():
+        state["on_top"] = not state.get("on_top", False)
+        root.attributes("-topmost", state["on_top"])
+        on_top_lbl.config(text=on_top_text())
+        save_state(state)
+        set_status("Gear Scout stays above other windows." if state["on_top"]
+                   else "Gear Scout now behaves like a normal window; other windows can cover it.")
+
+    def on_top_text():
+        return ("\u25a3 Stay on top" if state.get("on_top", False) else "\u25a1 Stay on top")
+
+    def text_size(step):              # fonts are set at start, so a size change restarts the window
+        new = max(TEXT_SIZE_MIN, min(TEXT_SIZE_MAX, TS + step))
+        if new == TS:
+            set_status("That's the " + ("largest" if step > 0 else "smallest") + " text size.")
+            return
+        state["text_size"] = new
+        restart_window()
+
+    def restart_window():
+        state["geometry"] = root.geometry(); state["ui_version"] = UI_VERSION
+        save_state(state)
+        try:
+            import updater as _u
+            _u.restart_app(APP_DIR)
+        except Exception:
+            from tkinter import messagebox
+            messagebox.showinfo("Gear Scout", "Saved. Start Gear Scout again to see it.", parent=root)
+        root.destroy()
+
+    def pick_text_color():            # colors are set at start, so a change reopens the window
+        from tkinter import colorchooser
+        _, chosen = colorchooser.askcolor(color=C_TEXT, title="Gear Scout text color", parent=root)
+        if not chosen or chosen.lower() == C_TEXT:
+            return
+        state["text_color"] = chosen.lower()
+        restart_window()
+
+    def reset_text_color():
+        if not state.get("text_color"):
+            set_status("Text is already the default color.")
+            return
+        state.pop("text_color", None)
+        restart_window()
+
+    color_lbl = link("Text color", pick_text_color, "Pick the text color (right-click resets it). Gear Scout reopens with it.")
+    color_lbl.bind("<Button-3>", lambda e: reset_text_color())
+    link("A+", lambda: text_size(+1), "Bigger text (Gear Scout reopens at the new size).")
+    link("A\u2212", lambda: text_size(-1), "Smaller text (Gear Scout reopens at the new size).")
+    on_top_lbl = link(on_top_text(), toggle_on_top, "Keep Gear Scout above other windows, or let them cover it.")
     chg = tk.Label(tabbar, text="Change build\u2026", bg=C_BG, fg=C_DIM, font=F_SMALL, cursor="hand2")
     chg.pack(side="right", padx=(0, 8))
     chg.bind("<Button-1>", lambda e: change_build())

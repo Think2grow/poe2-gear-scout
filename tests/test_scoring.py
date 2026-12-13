@@ -401,3 +401,26 @@ class RingAndFocusStillWorkTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TextColorTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.G = gs("deadeye")
+
+    def tearDown(self):
+        self.G.C_TEXT, self.G.C_DIM = self._saved
+
+    def setUp(self):
+        self._saved = (self.G.C_TEXT, self.G.C_DIM)
+
+    def test_valid_color_sets_text_and_dim(self):
+        self.G.apply_text_color("#FFFFFF")
+        self.assertEqual(self.G.C_TEXT, "#ffffff")
+        self.assertNotEqual(self.G.C_DIM, self.G.C_TEXT)
+
+    def test_bad_color_is_ignored(self):
+        before = self.G.C_TEXT
+        for bad in (None, "", "red", "#12345", "#gggggg", 12):
+            self.G.apply_text_color(bad)
+        self.assertEqual(self.G.C_TEXT, before)

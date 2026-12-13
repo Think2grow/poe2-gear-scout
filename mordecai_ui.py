@@ -522,7 +522,7 @@ class MordecaiTab:
         top = tk.Toplevel(self.root)
         top.title("Mordecai: your build guide")
         top.configure(bg=C["bg"])
-        top.attributes("-topmost", True)
+        top.attributes("-topmost", bool(self.root.attributes("-topmost")))   # match the main window
         top.transient(self.root)
         top.geometry("640x460")
         tk.Label(top, text="Paste the guide's text, or its web address (link). Mordecai keeps it as your active "
