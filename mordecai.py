@@ -377,6 +377,8 @@ class GameData:
         self._tree = self._gems = self._uniques = None
         self._version = None
         self._lock = threading.Lock()
+        self._cls = self._asc = None     # whose version of switchable nodes to show (set_variant)
+        self._view = {}
 
     def _load(self, name):
         with open(os.path.join(self.dir, name), encoding="utf-8") as f:
@@ -401,18 +403,69 @@ class GameData:
                 nodes = {int(k): v for k, v in t["nodes"].items()}
                 by_name = {}
                 for nid, n in nodes.items():
-                    by_name.setdefault(n["n"].lower(), []).append(nid)
+                    names = {n["n"]} | {v["n"] for v in (n.get("o") or {}).values() if v.get("n")}
+                    for nm in names:
+                        by_name.setdefault(nm.lower(), []).append(nid)
                 t["nodes"], t["by_name"] = nodes, by_name
+                t["alias"] = {int(k): int(v) for k, v in (t.get("alias") or {}).items()}
                 self._tree = t
             return self._tree
 
-    def node_brief(self, nid, allocated=None, dist=None):
+    # 1.0 "switchable" nodes are a different notable for some classes (Duelist and Mercenary share a start), and
+    # Abyssal Lich reuses some Lich nodes under new names. set_variant picks the version the player sees.
+    def set_variant(self, char_class=None, ascendancy=None):
+        cls, asc = (char_class or None), (ascendancy or None)
+        if (cls, asc) != (self._cls, self._asc):
+            self._cls, self._asc, self._view = cls, asc, {}
+
+    def _variant_key(self, n):
+        o = n.get("o")
+        if not o:
+            return None
+        if self._asc and self._asc in o:
+            return self._asc
+        if self._cls and self._cls in o:
+            return self._cls
+        return None
+
+    def node(self, nid):
+        """A node as the player's class (and ascendancy) sees it."""
         n = self.tree()["nodes"][nid]
+        if not n.get("o"):
+            return n
+        if nid not in self._view:
+            key = self._variant_key(n)
+            self._view[nid] = dict(n, **n["o"][key]) if key else n
+        return self._view[nid]
+
+    def canon_ids(self, ids):
+        """Node ids from a build: a class's own id for a switchable node becomes the tree's node id."""
+        t = self.tree()
+        out = set()
+        for x in ids:
+            x = int(x)
+            out.add(t["alias"].get(x, x))
+        return out
+
+    def _ascs(self, nid):
+        n = self.tree()["nodes"][nid]
+        out = {n["a"]} if n.get("a") else set()
+        out |= {v["a"] for v in (n.get("o") or {}).values() if v.get("a")}
+        return out
+
+    def node_brief(self, nid, allocated=None, dist=None):
+        n = self.node(nid)
         out = {"id": nid, "name": n["n"], "kind": n["k"]}
         if n.get("a"):
             out["ascendancy"] = n["a"]
         if n.get("s"):
             out["stats"] = n["s"]
+        base = self.tree()["nodes"][nid]
+        if base.get("o") and not self._variant_key(base):
+            # class unknown: say which classes see another notable here
+            other = {k: v["n"] for k, v in base["o"].items() if v.get("n")}
+            if other:
+                out["name_for_class"] = other
         if allocated is not None:
             out["allocated"] = nid in allocated
         if dist is not None and nid in dist and nid not in (allocated or ()):
@@ -423,7 +476,7 @@ class GameData:
         n = self.tree()["nodes"].get(nid)
         if not n or n["k"] == "class_start":
             return False
-        return n.get("a") == asc if asc else not n.get("a")
+        return asc in self._ascs(nid) if asc else not n.get("a")
 
     def distances(self, sources, asc=None, limit=None):
         """Points needed to reach each node from the allocated set (multi-source BFS)."""
@@ -445,15 +498,17 @@ class GameData:
         """[node ids] for a node id or a (case-insensitive) name; partial name as a last resort."""
         t = self.tree()
         s = str(name_or_id).strip()
-        if s.isdigit() and int(s) in t["nodes"]:
-            return [int(s)]
+        if s.isdigit():
+            i = t["alias"].get(int(s), int(s))
+            if i in t["nodes"]:
+                return [i]
         ids = t["by_name"].get(s.lower())
         if ids:
-            return list(ids)
+            return list(dict.fromkeys(ids))
         ws = _words(s)
         if not ws:
             return []
-        hits = [nid for nm, l in t["by_name"].items() if all(w in nm for w in ws) for nid in l]
+        hits = list(dict.fromkeys(nid for nm, l in t["by_name"].items() if all(w in nm for w in ws) for nid in l))
         big = [h for h in hits if t["nodes"][h]["k"] in ("notable", "keystone", "jewel")]
         return (big or hits)[:20]
 
@@ -464,6 +519,16 @@ class GameData:
                 out.append(nid)
         return out
 
+    def _hay(self, nid):
+        """Search text: the player's version of the node, or every version when the class isn't known."""
+        base = self.tree()["nodes"][nid]
+        n = self.node(nid)
+        parts = [n["n"]] + list(n.get("s", []))
+        if base.get("o") and not self._variant_key(base):
+            for v in base["o"].values():
+                parts += [v.get("n", "")] + list(v.get("s", []))
+        return " ".join(parts).lower()
+
     def search_passives(self, query, kind=None, ascendancy=None, allocated=None, limit=12):
         t = self.tree()
         ws = _words(query)
@@ -471,15 +536,15 @@ class GameData:
             return []
         dist = self.distances(allocated) if allocated else None
         hits = []
-        for nid, n in t["nodes"].items():
+        for nid in t["nodes"]:
+            n = self.node(nid)
             if kind and n["k"] != kind:
                 continue
-            if ascendancy and (n.get("a") or "").lower() != ascendancy.lower():
+            if ascendancy and ascendancy.lower() not in {a.lower() for a in self._ascs(nid)}:
+                continue
+            if not all(w in self._hay(nid) for w in ws):
                 continue
             name = n["n"].lower()
-            hay = name + " " + " ".join(n.get("s", [])).lower()
-            if not all(w in hay for w in ws):
-                continue
             score = (0 if all(w in name for w in ws) else 1,
                      {"keystone": 0, "notable": 0, "jewel": 1}.get(n["k"], 2),
                      1 if n.get("a") and not ascendancy else 0,
@@ -488,7 +553,7 @@ class GameData:
         hits.sort()
         out, seen = [], set()
         for _, nid in hits:
-            n = t["nodes"][nid]
+            n = self.node(nid)
             key = (n["n"], tuple(n.get("s", [])), n.get("a"))
             if n["k"] in ("small", "attribute") and key in seen:
                 continue                         # many identical small nodes: show one
@@ -508,7 +573,7 @@ class GameData:
         out = []
         for nid in ids[:5]:
             b = self.node_brief(nid, allocated, dist)
-            b["neighbors"] = [{"id": x, "name": self.tree()["nodes"][x]["n"], "kind": self.tree()["nodes"][x]["k"]}
+            b["neighbors"] = [{"id": x, "name": self.node(x)["n"], "kind": self.node(x)["k"]}
                               for x in self.tree()["nodes"][nid]["c"]]
             out.append(b)
         return out
@@ -529,11 +594,11 @@ class GameData:
                 return {"error": "No allocated tree and no class known: import the PoB build, or give a start node."}
         best = None
         for tgt in targets:
-            asc = t["nodes"][tgt].get("a")
-            srcs = [s for s in sources if (t["nodes"][s].get("a") == asc) or (not asc and t["nodes"][s]["k"] == "class_start")
+            asc = self.node(tgt).get("a")
+            srcs = [s for s in sources if (asc and asc in self._ascs(s)) or (not asc and t["nodes"][s]["k"] == "class_start")
                     or (not asc and not t["nodes"][s].get("a"))]
             if asc and not srcs:
-                srcs = [nid for nid, n in t["nodes"].items() if n.get("a") == asc and n["k"] == "ascendancy_start"]
+                srcs = [nid for nid, n in t["nodes"].items() if n["k"] == "ascendancy_start" and asc in self._ascs(nid)]
             path = self._bfs_path(srcs, tgt, asc)
             if path and (best is None or len(path) < len(best)):
                 best = path
@@ -571,10 +636,10 @@ class GameData:
         for nid, d in dist.items():
             if nid in allocated:
                 continue
-            n = self.tree()["nodes"][nid]
+            n = self.node(nid)
             if n["k"] not in ("notable", "keystone", "jewel"):
                 continue
-            if ws and not all(w in (n["n"] + " " + " ".join(n.get("s", []))).lower() for w in ws):
+            if ws and not all(w in self._hay(nid) for w in ws):
                 continue
             out.append((d, n["k"] != "keystone", n["n"], nid))
         out.sort()
@@ -582,7 +647,7 @@ class GameData:
 
     def allocated_summary(self, allocated):
         t = self.tree()
-        nodes = [t["nodes"][i] for i in allocated if i in t["nodes"]]
+        nodes = [self.node(i) for i in allocated if i in t["nodes"]]
         pick = lambda k: sorted({n["n"] for n in nodes if n["k"] == k and not n.get("a")})
         return {"points": sum(1 for n in nodes if n["k"] not in ("class_start", "ascendancy_start") and not n.get("a")),
                 "keystones": pick("keystone"), "notables": pick("notable"),
@@ -868,8 +933,25 @@ class ToolBox:
 
     def allocated(self):
         tree = (self._pob().get("tree") or {})
-        ids = tree.get("nodes") or []
-        return {int(x) for x in ids if str(x).isdigit()}
+        ids = [int(x) for x in (tree.get("nodes") or []) if str(x).isdigit()]
+        try:
+            return self.data.canon_ids(ids)
+        except Exception:
+            return set(ids)
+
+    def player_class(self):
+        """(class, ascendancy): from the imported PoB build, else from the Gear Scout build profile."""
+        pob = self._pob()
+        prof = getattr(self.G, "PROFILE", None) or {}
+        cls = pob.get("class") or prof.get("class") or None
+        asc = pob.get("ascendancy") or prof.get("ascendancy") or None
+        return cls, asc
+
+    def _set_variant(self):
+        try:
+            self.data.set_variant(*self.player_class())
+        except Exception:
+            pass
 
     def _item_summary(self, raw):
         it = self.G.parse_item(raw) if raw else None
@@ -1132,6 +1214,7 @@ class ToolBox:
         """Run one tool; returns (text for the tool_result, is_error)."""
         try:
             d = self.data
+            self._set_variant()
             if name == "get_character":
                 res = self.get_character()
             elif name == "score_item":
@@ -1145,15 +1228,21 @@ class ToolBox:
                 res = d.get_passive(data["name_or_id"], self.allocated() or None) or \
                     {"error": f"No passive named {data['name_or_id']!r}. Try search_passives."}
             elif name == "path_between":
-                pob = self._pob()
-                res = d.path_between(data.get("from") or "", data["to"], self.allocated(), pob.get("class"))
+                res = d.path_between(data.get("from") or "", data["to"], self.allocated(), self.player_class()[0])
             elif name == "nearby_notables":
                 alloc = self.allocated()
-                if not alloc:
-                    res = {"error": "The player's passive tree isn't imported. Ask them to re-import their Path of "
-                                    "Building build in the Gear tab, or to tell you where they are on the tree."}
+                cls = self.player_class()[0]
+                start = d.start_nodes(cls) if not alloc else []
+                if not alloc and not start:
+                    res = {"error": "The player's passive tree isn't imported and their class isn't known. Ask them "
+                                    "to re-import their Path of Building build in the Gear tab, or to tell you their "
+                                    "class and where they are on the tree."}
                 else:
-                    res = d.nearby_notables(alloc, min(int(data.get("max_points", 8)), 20), data.get("query"))
+                    res = d.nearby_notables(alloc or set(start), min(int(data.get("max_points", 8)), 20),
+                                            data.get("query"))
+                    if not alloc:
+                        res = {"from": f"the {cls} start (no tree imported, so taken points aren't known)",
+                               "notables": res}
             elif name == "search_gems":
                 res = d.search_gems(data["query"], data.get("support"), min(int(data.get("limit", 10)), 25))
             elif name == "get_gem":
@@ -1221,7 +1310,9 @@ swap) and a one-line reason. Offer what comes after only if asked. Keep answers 
 no preamble, no recap of the question.
 - Passive tree: when the player's tree is imported (get_character lists allocated passives), use nearby_notables and \
 path_between to suggest real, reachable nodes with the exact number of points. If it isn't imported, ask where they \
-are (class, level, the area of the tree), or suggest importing their Path of Building build in the Gear tab.
+are (class, level, the area of the tree), or suggest importing their Path of Building build in the Gear tab. \
+Some notables are a different node for each class that shares a start (and Abyssal Lich renames some Lich nodes); \
+the tools already show the player's version, so name passives only as a tool returned them, never from memory.
 - A guide given as a link: read it with web_fetch. If the page can't be fetched, ask the player to paste the guide's \
 text with the Paste guide button.
 - A new build. If the player wants one, ask at most three short questions (class or playstyle, budget, league \

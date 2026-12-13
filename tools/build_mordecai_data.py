@@ -231,7 +231,7 @@ def build_tree(src, tv):
                  if isinstance(c, dict) and c.get("name")}
     asc_names = sorted({a.get("name") for c in (classes if isinstance(classes, list) else classes.values())
                         if isinstance(c, dict) for a in (c.get("ascendancies") or []) if isinstance(a, dict) and a.get("name")})
-    nodes, adj = {}, {}
+    nodes, adj, alias = {}, {}, {}
     for nid, n in (raw.items() if isinstance(raw, dict) else enumerate(raw)):
         if not isinstance(n, dict) or not isinstance(nid, int):
             continue
@@ -266,6 +266,28 @@ def build_tree(src, tv):
                 e["cls"] = [start_class.get(n["classStartIndex"], n["classStartIndex"])]
         if n.get("isMultipleChoiceOption"):
             e["choice"] = 1
+        # 1.0 "switchable" nodes: the same spot is a different notable for some classes (Duelist and Mercenary
+        # share a start, so one node is Remorseless for Mercenary and Guts and Glory for Duelist), and Abyssal Lich
+        # reuses some Lich nodes under new names. PoB keeps the default as the node and these under options.
+        opts = n.get("options")
+        if isinstance(opts, dict):
+            o = {}
+            for key, v in opts.items():
+                if not isinstance(v, dict):
+                    continue
+                ov = {}
+                if v.get("name") and v["name"] != name:
+                    ov["n"] = v["name"]
+                vs = [s for s in (v.get("stats") or []) if isinstance(s, str)]
+                if vs and vs != stats:
+                    ov["s"] = vs
+                if v.get("ascendancyName"):
+                    ov["a"] = v["ascendancyName"]
+                if isinstance(v.get("id"), int):
+                    alias[v["id"]] = nid
+                o[str(key)] = ov
+            if o:
+                e["o"] = o
         nodes[nid] = e
         adj.setdefault(nid, set())
         for c in (n.get("connections") or []):
@@ -276,6 +298,7 @@ def build_tree(src, tv):
     for nid, e in nodes.items():
         e["c"] = sorted(x for x in adj.get(nid, ()) if x in nodes)
     return {"version": tv, "ascendancies": asc_names, "classes": class_asc,
+            "alias": {str(k): v for k, v in sorted(alias.items()) if v in nodes and k not in nodes},
             "nodes": {str(k): nodes[k] for k in sorted(nodes)}}
 
 

@@ -377,8 +377,43 @@ class Tools(TmpDir):
         self.assertEqual(res[0]["kind"], "keystone")
         res, _ = self.run_tool("get_passive", {"name_or_id": "Chaos Inoculation"})
         self.assertTrue(res[0]["stats"] and res[0]["neighbors"])
-        res, err = self.run_tool("nearby_notables", {})
-        self.assertTrue(err)                                # no tree imported yet
+        cls = self.box.player_class()[0]
+        res, err = self.run_tool("nearby_notables", {})     # no tree imported: from the class start
+        self.assertFalse(err)
+        self.assertIn(cls, res["from"])
+        self.assertTrue(res["notables"])
+
+    def test_class_versions_of_shared_start_notables(self):
+        # Duelist and Mercenary share a start; the same nodes are different notables for each (PoE2 1.0).
+        self.state["pob"] = {"class": "Duelist", "ascendancy": None, "tree": {}}
+        res, err = self.run_tool("nearby_notables", {"max_points": 7})
+        self.assertFalse(err)
+        names = {n["name"] for n in res["notables"]}
+        self.assertTrue({"Guts and Glory", "Untouchable", "Effortless Grace"} <= names, names)
+        self.assertFalse({"Remorseless", "Battle-hardened"} & names)
+        res, _ = self.run_tool("path_between", {"to": "Guts and Glory"})
+        self.assertEqual(res["from"], "DUELIST")
+        self.assertEqual(res["to"], "Guts and Glory")
+        res, _ = self.run_tool("get_passive", {"name_or_id": "Untouchable"})
+        self.assertIn("10% increased Block chance", res[0]["stats"])
+        self.state["pob"] = {"class": "Mercenary", "ascendancy": None, "tree": {}}
+        res, _ = self.run_tool("nearby_notables", {"max_points": 6})
+        names = {n["name"] for n in res["notables"]}
+        self.assertTrue({"Remorseless", "Battle-hardened"} <= names, names)
+        # class unknown: the node says what each class sees there
+        self.data.set_variant(None, None)
+        hit = self.data.search_passives("Untouchable")[0]
+        self.assertEqual(hit["name_for_class"], {"Duelist": "Untouchable"})
+
+    def test_abyssal_lich_nodes(self):
+        self.state["pob"] = {"class": "Witch", "ascendancy": "Abyssal Lich", "tree": {}}
+        res, _ = self.run_tool("search_passives", {"query": "Steward of Kulemak"})
+        self.assertEqual(res[0]["ascendancy"], "Abyssal Lich")
+        res, _ = self.run_tool("path_between", {"to": "Steward of Kulemak"})
+        self.assertGreaterEqual(res["points_needed"], 1)
+        self.state["pob"] = {"class": "Witch", "ascendancy": "Lich", "tree": {}}
+        res, _ = self.run_tool("search_passives", {"query": "Price of Power"})
+        self.assertEqual(res[0]["name"], "Price of Power")
 
     def test_tree_from_pob(self):
         import xml.etree.ElementTree as ET
