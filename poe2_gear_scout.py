@@ -2405,6 +2405,7 @@ def run_gui():
             "tk": tk, "root": root, "gear": sys.modules[__name__], "state": state, "ui_q": ui_q,
             "app_dir": APP_DIR, "panel": panel, "button": button, "text_widget": text_widget,
             "get_last_item": lambda: last.get("item"),
+            "switch_build": lambda new_build, set_aside: switch_to_build(new_build, set_aside),
             "fonts": {"title": F_TITLE, "head": F_HEAD, "body": F_BODY, "small": F_SMALL, "num": F_NUM},
             "colors": {"bg": C_BG, "panel": C_PANEL, "inset": C_INSET, "edge": C_EDGE, "edge_hi": C_EDGE_HI,
                        "gold": C_GOLD, "text": C_TEXT, "dim": C_DIM, "good": C_GOOD, "mid": C_MID, "bad": C_BAD,
@@ -3136,13 +3137,20 @@ def run_gui():
     def change_build():               # "Change build...": pick, set the save aside if asked, restart
         import build_picker
         from tkinter import messagebox
-        res = build_picker.pick(APP_DIR, current=BUILD, parent=root)
+        res = build_picker.pick(APP_DIR, current=BUILD, parent=root, text_size=TS - TEXT_SIZE_DEFAULT,
+                                text_color=state.get("text_color"))
         if not res or res["build"] == BUILD:
             return
+        switch_to_build(res["build"], res["set_aside"])
+
+    def switch_to_build(new_build, set_aside):
+        """Point Gear Scout at another build (the picker, or Mordecai's "Use it" card) and restart."""
+        import build_picker
+        from tkinter import messagebox
         state["geometry"] = root.geometry(); state["ui_version"] = UI_VERSION
         save_state(state)
         try:
-            build_picker.switch_build(APP_DIR, BUILD, res["build"], set_aside=res["set_aside"])
+            build_picker.switch_build(APP_DIR, BUILD, new_build, set_aside=set_aside)
         except Exception as e:
             messagebox.showerror("Gear Scout", f"Couldn't switch builds ({e}). Nothing was changed.", parent=root)
             return

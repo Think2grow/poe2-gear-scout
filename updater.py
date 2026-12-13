@@ -47,7 +47,8 @@ MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
 PROTECTED_FILES = {"profile.json", "gear_scout_save.json", "prices.json", "prices_live_cache.json",
                    "trade_stats_cache.json",
                    "mordecai_key.json", "mordecai_settings.json", "mordecai_session.json"}   # Mordecai: key, settings, chat
-PROTECTED_DIRS = {"icons", TMP_DIR_NAME, BACKUP_DIR_NAME, ".git", "__pycache__"}
+PROTECTED_DIRS = {"icons", TMP_DIR_NAME, BACKUP_DIR_NAME, ".git", "__pycache__",
+                  "custom_builds"}                                           # builds the player made
 PROTECTED_SUFFIXES = (".bak",)
 PROTECTED_SAVE_RE = re.compile(r"^gear_scout_save\.[^/]+\.json$", re.I)
 
@@ -358,7 +359,10 @@ def validate_zip(zip_path, work_dir, local):
 # ---------------------------------------------------------------- apply
 
 def _readme_source(app_dir, build):
-    for name in (f"README_{build}.txt", "README_deadeye.txt"):
+    names = [f"README_{build}.txt", "README_deadeye.txt"]
+    if build.startswith("custom-"):                  # a build the player made (custom_builds/)
+        names = ["README_custom.txt"] + names[1:]
+    for name in names:
         p = os.path.join(app_dir, "readme", name)
         if os.path.isfile(p):
             return p

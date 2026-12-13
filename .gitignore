@@ -21,3 +21,4 @@ mordecai_settings.json
 mordecai_session.json
 mordecai_*.json.tmp
 mordecai_data/*.tmp
+custom_builds/
