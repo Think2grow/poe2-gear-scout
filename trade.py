@@ -1262,6 +1262,7 @@ def top_query(query, top_entries, key_ids=()):
     dps = [((e.get("item") or {}).get("extended") or {}).get("dps") for e in top_entries]
     if all(isinstance(d, (int, float)) and d > 0 for d in dps):
         qq["filters"]["equipment_filters"] = {"filters": {"dps": {"min": math.floor(min(dps))}}}
+        q["sort"] = {"dps": "desc"}                # the strongest first: the best listings lead the page
     else:
         qq["filters"].pop("equipment_filters", None)
     prices = [listing_price(e) for e in top_entries]

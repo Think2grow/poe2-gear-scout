@@ -657,6 +657,7 @@ class TopLink(unittest.TestCase):
         self.assertEqual(q["stats"], [{"type": "count", "value": {"min": 2}, "filters": [
             {"id": PROJ, "value": {"min": 2}}, {"id": LIGHT, "value": {"min": 29}}, {"id": ELE, "value": {"min": 61}}]}])
         self.assertEqual(q["filters"]["equipment_filters"], {"filters": {"dps": {"min": 130}}})
+        self.assertEqual(T.top_query(base, top, [PROJ, LIGHT, ELE])["sort"], {"dps": "desc"})
         self.assertEqual(q["filters"]["trade_filters"], {"filters": {"price": {"max": 2, "option": "chaos"}}})
         self.assertEqual(q["filters"]["req_filters"], {"filters": {"lvl": {"max": 45}}})
         self.assertEqual(base["query"]["stats"], [{"type": "and", "filters": []}])       # the original is untouched
