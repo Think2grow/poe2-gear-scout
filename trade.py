@@ -1213,12 +1213,86 @@ def _price_text(price):
     return f"{a:g} {price['currency']}"
 
 
+def listing_stats(entry):
+    """{trade stat id: value} for a fetched listing's explicit mods; an 'Adds # to #' line counts as the
+    average, like the trade site's own stat filter."""
+    out = {}
+    it = (entry or {}).get("item") or {}
+    mods = it.get("explicitMods") or []
+    pairs = []                                     # (stat id, mod text)
+    for m in mods:
+        if isinstance(m, dict) and str(m.get("hash", "")).startswith("stat."):
+            pairs.append((m["hash"][5:], str(m.get("description", ""))))
+    if not pairs:                                  # plain-text mods: the ids are in extended.hashes
+        for sid, idx in ((it.get("extended") or {}).get("hashes") or {}).get("explicit") or []:
+            for i in idx or []:
+                if isinstance(i, int) and 0 <= i < len(mods) and isinstance(mods[i], str):
+                    pairs.append((sid, mods[i]))
+    for sid, text in pairs:
+        nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", re.sub(r"\[[^\]|]*\|([^\]]*)\]", r"\1", text))]
+        if nums:
+            out[sid] = out.get(sid, 0.0) + sum(nums) / len(nums)
+    return out
+
+
+def top_query(query, top_entries, key_ids=()):
+    """A search that shows the top listings and little else. Over the build's key stats (the ones the
+    upgrade search used): each at the lowest value any top listing has it, and at least as many of them as
+    the top listing with the fewest; the weapon's DPS at least the lowest top DPS; and a price cap in their
+    currency. Without key stats, the stats all of them share. None when there is nothing to filter on."""
+    stats = [listing_stats(e) for e in top_entries]
+    if not stats or not all(stats):
+        return None
+    q = json.loads(json.dumps(query))
+    qq = q["query"]
+    keys = [k for k in dict.fromkeys(key_ids) if any(k in s for s in stats)]
+    if keys:
+        need = min(sum(1 for k in keys if k in s) for s in stats)
+        filters = [{"id": k, "value": {"min": math.floor(min(s[k] for s in stats if k in s))}} for k in keys]
+        if need < 1:
+            return None
+        qq["stats"] = [{"type": "count", "value": {"min": need}, "filters": filters}]
+    else:
+        shared = set(stats[0]).intersection(*stats[1:])
+        filters = [{"id": sid, "value": {"min": math.floor(min(s[sid] for s in stats))}}
+                   for sid in sorted(shared) if min(s[sid] for s in stats) >= 1]
+        if not filters:
+            return None
+        qq["stats"] = [{"type": "and", "filters": filters}]
+    dps = [((e.get("item") or {}).get("extended") or {}).get("dps") for e in top_entries]
+    if all(isinstance(d, (int, float)) and d > 0 for d in dps):
+        qq["filters"]["equipment_filters"] = {"filters": {"dps": {"min": math.floor(min(dps))}}}
+    else:
+        qq["filters"].pop("equipment_filters", None)
+    prices = [listing_price(e) for e in top_entries]
+    if all(prices) and len({p["currency"] for p in prices}) == 1:
+        qq["filters"]["trade_filters"] = {"filters": {"price": {
+            "max": math.ceil(max(p["amount"] for p in prices)), "option": prices[0]["currency"]}}}
+    else:
+        qq["filters"].pop("trade_filters", None)
+    return q
+
+
+def at_level(state, level):
+    """A copy of the state as if the character were this level (searching for gear to use later)."""
+    st = json.loads(json.dumps(state))
+    pob = st.get("pob") if isinstance(st.get("pob"), dict) else {}
+    pob["level"] = int(level)
+    st["pob"] = pob
+    return st
+
+
 def find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex=None, item_class=None,
                          limit=8, sort="upgrade", request=None, leagues=None, price_ex=None,
-                         clock=time.time, sleep=time.sleep, max_fetch_calls=MAX_FETCH_CALLS):
+                         clock=time.time, sleep=time.sleep, max_fetch_calls=MAX_FETCH_CALLS,
+                         level=None, top_n=3):
     """Search the trade site for this slot and score every listing fetched. Worker thread only.
-    Returns {"slot", "league", "url", "measure", "checked", "matching", "results": [...], ...} or
-    {"error", "limited"?}. Listings carry only item data and the price: never the seller."""
+    level: search for gear usable at that character level (default: the imported PoB level).
+    top_n: also make a second search link that shows just the best top_n listings (0 = none).
+    Returns {"slot", "league", "url", "measure", "checked", "matching", "results": [...], "top_link"?, ...}
+    or {"error", "limited"?}. Listings carry only item data and the price: never the seller."""
+    if level:
+        state = at_level(state, level)
     if slot == "Ring":
         slot = weaker_ring(G, C, state)
     w = wait_needed(clock())
@@ -1284,7 +1358,8 @@ def find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex=
             skipped += 1
             continue
         price = listing_price(e)
-        rows.append({"item": item, "score": score, "price": price, "price_ex": to_exalted(price, price_ex)})
+        rows.append({"item": item, "score": score, "price": price, "price_ex": to_exalted(price, price_ex),
+                     "entry": e})
     good = rank(rows, min_pct, measure, sort, max_price_ex)
     worn = G.parse_item(state["equipped"][slot]) if state["equipped"].get(slot) else None
     out.update(compared_with=(worn["name"] if worn else f"nothing ({slot} is empty in Gear Scout)"),
@@ -1307,6 +1382,23 @@ def find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex=
             row["warnings"] = s["warnings"]
         results.append(row)
     out["results"] = results
+    if level:
+        out["for_level"] = int(level)
+    key_ids = [f["id"] for grp in plan["query"]["query"].get("stats", []) for f in grp.get("filters", [])
+               if f.get("id")]
+    tq = top_query(plan["query"], [r["entry"] for r in good[:top_n]], key_ids) \
+        if top_n and len(good) >= 2 else None
+    if tq:
+        try:
+            w = wait_needed(clock())
+            if w <= MAX_SLEEP:
+                if w > 0:
+                    sleep(w)
+                tr = search(tq, league, request=request, now=clock())
+                out["top_link"] = {"url": tr["url"], "shows": tr["total"],
+                                   "best": [r["item"]["name"] for r in good[:top_n]]}
+        except (RateLimited, TradeError):
+            pass
     if not results:
         out["advice"] = (f"None of the {len(rows)} listings checked is a {min_pct:g}%+ upgrade"
                          + (f" at {max_price_ex:g} ex or less" if max_price_ex is not None else "")

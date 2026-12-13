@@ -629,3 +629,40 @@ def make_tab(root, open_url, session_dir=None):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TopLink(unittest.TestCase):
+    """The 'best N' link: a second search that shows the top listings and little else."""
+
+    @staticmethod
+    def listing(mods, dps, price=(1, "chaos"), objects=True):
+        ex = [{"description": d, "hash": "stat." + sid} for sid, d in mods] if objects else [d for _, d in mods]
+        it = {"explicitMods": ex, "extended": {"dps": dps}}
+        if not objects:
+            it["extended"]["hashes"] = {"explicit": [[sid, [i]] for i, (sid, _) in enumerate(mods)]}
+        return {"item": it, "listing": {"price": {"amount": price[0], "currency": price[1]}}}
+
+    def test_key_stats_count_dps_and_price(self):
+        PROJ, LIGHT, ELE = "explicit.stat_1202301673", "explicit.stat_3336890334", "explicit.stat_387439868"
+        top = [self.listing([(PROJ, "+3 to Level of all [Projectile] Skills"),
+                             (LIGHT, "Adds 2 to 57 [Lightning|Lightning] Damage"),
+                             (ELE, "61% increased [ElementalDamage|Elemental] Damage with [Attack|Attacks]")], 130.5),
+               self.listing([(PROJ, "+2 to Level of all Projectile Skills"),
+                             (LIGHT, "Adds 2 to 59 Lightning Damage")], 140.2, (2, "chaos"), objects=False)]
+        self.assertEqual(T.listing_stats(top[1]), {PROJ: 2.0, LIGHT: 30.5})
+        base = {"query": {"status": {"option": "available"}, "stats": [{"type": "and", "filters": []}],
+                          "filters": {"type_filters": {"filters": {"category": {"option": "weapon.bow"}}},
+                                      "req_filters": {"filters": {"lvl": {"max": 45}}}}}, "sort": {"price": "asc"}}
+        q = T.top_query(base, top, [PROJ, LIGHT, ELE])["query"]
+        self.assertEqual(q["stats"], [{"type": "count", "value": {"min": 2}, "filters": [
+            {"id": PROJ, "value": {"min": 2}}, {"id": LIGHT, "value": {"min": 29}}, {"id": ELE, "value": {"min": 61}}]}])
+        self.assertEqual(q["filters"]["equipment_filters"], {"filters": {"dps": {"min": 130}}})
+        self.assertEqual(q["filters"]["trade_filters"], {"filters": {"price": {"max": 2, "option": "chaos"}}})
+        self.assertEqual(q["filters"]["req_filters"], {"filters": {"lvl": {"max": 45}}})
+        self.assertEqual(base["query"]["stats"], [{"type": "and", "filters": []}])       # the original is untouched
+        self.assertIsNone(T.top_query(base, [self.listing([], 10)], [PROJ]))
+
+    def test_at_level(self):
+        st = {"pob": {"level": 32}, "equipped": {}}
+        self.assertEqual(T.player_level(T.at_level(st, 45)), 45)
+        self.assertEqual(st["pob"]["level"], 32)

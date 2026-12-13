@@ -743,11 +743,22 @@ class MordecaiTab:
                 msg.config(text=f"Open this link: {url}")
         if url:
             self.ctx["button"](row, "Open on trade site", open_site, padx=(0, 6))
+        top = res.get("top_link") or {}
+
+        def open_top():
+            opener = self.ctx.get("open_url") or webbrowser.open
+            try:
+                opener(top["url"])
+            except Exception:
+                msg.config(text=f"Open this link: {top['url']}")
+        if top.get("url"):
+            self.ctx["button"](row, f"Open the best {len(top.get('best') or [])}", open_top, padx=(0, 6))
         msg.pack(fill="x", pady=(4, 0))
         self._w(lambda T: (T.window_create("end", window=card, padx=12, pady=4), T.insert("end", "\n"),
                            T.mark_set("livestart", "end-1c")))
         self.session.transcript.append(("note", title + (f": {url}" if url else "")))
-        self.cards.append({"frame": card, "trade": res, "rows": labels, "open": open_site, "copy": copy})
+        self.cards.append({"frame": card, "trade": res, "rows": labels, "open": open_site, "copy": copy,
+                           "open_top": open_top})
         self._scroll_end()
         return card
 

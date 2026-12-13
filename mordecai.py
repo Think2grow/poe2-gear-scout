@@ -838,7 +838,11 @@ TOOL_DEFS = [
                     "12+ = upgrade), the price, short mods, how many listings were checked and matched, and the "
                     "trade search link. min_upgrade_pct applies to damage for the weapon and a quiver or focus, and "
                     "to the larger of damage and defense for other slots. Use it when the player asks what to buy "
-                    "or for an upgrade on trade. Ring = the weaker worn ring.",
+                    "or for an upgrade on trade. Ring = the weaker worn ring. at_level searches gear usable at a "
+                    "future level ('a bow I can use at 45'). top_link is a second search that shows only the best "
+                    "few listings. Present the results as a short table (name, upgrade %, price in ex, level), "
+                    "recommend ONE with a one-line reason (the stat that matters most for the build, value for the "
+                    "price; a 1% better item at triple the price isn't the pick), and give top_link.",
      "input_schema": _schema({
          "slot": {"type": "string", "enum": ["Weapon", "Bow", "Off hand", "Quiver", "Helmet", "Body Armour", "Gloves",
                                              "Boots", "Belt", "Amulet", "Ring", "Ring 1", "Ring 2"],
@@ -851,7 +855,9 @@ TOOL_DEFS = [
                         "description": "Only this weapon or off-hand class (one the build uses in that slot)"},
          "limit": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Listings to return (default 8)"},
          "sort": {"type": "string", "enum": ["upgrade", "value"],
-                  "description": "upgrade: biggest upgrade first (default); value: upgrade % per exalted"}},
+                  "description": "upgrade: biggest upgrade first (default); value: upgrade % per exalted"},
+         "at_level": {"type": ["integer", "null"], "minimum": 1, "maximum": 100,
+                      "description": "Only items usable at this character level (default: their current level)"}},
          ["slot"])},
     {"name": "set_build_stage",
      "description": "Switch a stat group on or off in Gear Scout's scoring for the stage the build is at. 'crit' "
@@ -1275,7 +1281,7 @@ class ToolBox:
         return slot, None
 
     def find_trade_upgrades(self, slot, min_upgrade_pct=10, max_price_exalted=None, item_class=None, limit=8,
-                            sort="upgrade"):
+                            sort="upgrade", at_level=None):
         import craft
         real, err = self._trade_slot(slot)
         if err:
@@ -1288,7 +1294,7 @@ class ToolBox:
         kw = {k: h[k] for k in ("request", "leagues", "clock", "sleep") if k in h}
         res = TR.find_scored_upgrades(self.G, craft, st, real, self.app_dir, min_pct=float(min_upgrade_pct),
                                       max_price_ex=None if max_price_exalted is None else float(max_price_exalted),
-                                      item_class=item_class, limit=limit, sort=sort,
+                                      item_class=item_class, limit=limit, sort=sort, level=at_level,
                                       price_ex=h.get("price_ex", craft.price), **kw)
         if res.get("error"):
             return {"error": res["error"]}
@@ -1299,7 +1305,7 @@ class ToolBox:
                                 "Gear Scout estimates, not in-game numbers. price_ex: approximate Exalted Orbs.")
         if self.notify:
             self.notify("trade", {k: res.get(k) for k in ("slot", "url", "results", "checked", "matching",
-                                                          "min_upgrade_pct", "measure", "league")})
+                                                          "min_upgrade_pct", "measure", "league", "top_link")})
         return res
 
     # ---------------- saved knowledge (stat_knowledge.json: the checker reads the ratings, recall reads both)
@@ -1470,7 +1476,8 @@ class ToolBox:
             elif name == "find_trade_upgrades":
                 res = self.find_trade_upgrades(data["slot"], data.get("min_upgrade_pct", 10),
                                                data.get("max_price_exalted"), data.get("item_class"),
-                                               int(data.get("limit", 8)), data.get("sort", "upgrade"))
+                                               int(data.get("limit", 8)), data.get("sort", "upgrade"),
+                                               data.get("at_level"))
             else:
                 return f"Unknown tool {name}", True
         except FileNotFoundError as ex:
