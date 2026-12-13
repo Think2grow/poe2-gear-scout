@@ -33,7 +33,8 @@ OWNER_ONLY = {"publish.py", "Publish_Update.bat", ".gitignore", "build_essence_d
 OWNER_ONLY_DIRS = ("tests/",)
 
 # Per-user files that must never be in the public repo.
-USER_FILES = {"profile.json", "gear_scout_save.json", "prices.json", "trade_stats_cache.json",
+USER_FILES = {"profile.json", "gear_scout_save.json", "prices.json", "trade_stats_cache.json", "build_stage.json",
+              "stat_knowledge.json",
               "mordecai_key.json", "mordecai_settings.json", "mordecai_session.json"}
 USER_DIRS = ("icons/", ".update_tmp/", ".update_backup/", "custom_builds/")
 

@@ -40,7 +40,8 @@ APP_VERSION = 10
 import build_profiles
 PROFILE = build_profiles.get(APP_DIR, BUILD) or build_profiles.BUILTINS[build_profiles.DEFAULT_BUILD]
 BUILD = PROFILE["id"]
-K = build_profiles.knobs(PROFILE)
+STAGE = build_profiles.load_stage(APP_DIR, BUILD)     # what Mordecai has switched on for this stage of the build
+K = build_profiles.knobs(PROFILE, STAGE)
 PROF = {"title": K["title"], "weapon": K["weapon_slot"], "offhand": K["offhand_slot"], "es_weight": K["es_weight"],
         "dead": K["dead"], "uses": K["uses"]}
 if K["element"] and not K["attack"]:
@@ -1104,6 +1105,96 @@ def unique_info(item):
     return info
 
 
+# ---------------------------------------------------------------- learned ratings (Mordecai's research, kept)
+# A mod line the value model doesn't score ("Grants 4 Life per Enemy Hit") can be rated once by Mordecai, who
+# looks it up and writes the rating here; from then on the checker scores it itself, without asking again.
+# stat_knowledge.json is a user file (updates keep it):
+#   {"ratings": {"<build id>": {"<line, numbers as #>": {"line", "verdict", "per", "pts", "reason", "source",
+#                                                         "date"}}},
+#    "notes": {"<build id>": [{"topic", "note", "source", "date"}]}}
+# verdict: rated (per x the line's number, or pts for a line without one), useless (0), conflict (negative).
+# Points: 1 point ~ 1 life; 12 points = the upgrade threshold.
+KNOWLEDGE_FILE = os.path.join(APP_DIR, "stat_knowledge.json")
+_LEARNED = {}
+
+
+def load_learned(table=None):
+    """(Re)load this build's learned ratings; tests pass a dict ({norm line: rule}). Clears the cache."""
+    if table is None:
+        doc = _load_json(KNOWLEDGE_FILE)
+        ratings = doc.get("ratings") if isinstance(doc.get("ratings"), dict) else {}
+        table = ratings.get(BUILD) if isinstance(ratings.get(BUILD), dict) else {}
+    _LEARNED.clear()
+    _LEARNED.update(table={norm_line(k): v for k, v in table.items() if isinstance(v, dict)}, cache={})
+    return _LEARNED
+
+
+def _learned():
+    return _LEARNED if _LEARNED else load_learned()
+
+
+def line_number(line):
+    """The number a per-unit rating scales with: the line's only number, or the average of a range
+    ('Adds 1 to 15 ...' -> 8)."""
+    nums = [float(x) for x in UNUM_RE.findall(line or "")]
+    return sum(nums) / len(nums) if nums else 0.0
+
+
+def learned_rule(line):
+    """The saved rating for a mod line, or None."""
+    return _learned()["table"].get(norm_line(line))
+
+
+def rule_value(rule, line):
+    v = (rule.get("verdict") or "rated").lower()
+    if v == "useless":
+        return 0.0
+    if rule.get("per") is not None:
+        pts = (_num(rule.get("per")) or 0.0) * line_number(line)
+    else:
+        pts = _num(rule.get("pts")) or 0.0
+    return -abs(pts) if v == "conflict" else pts
+
+
+def model_scores_line(line, item=None):
+    """True when the value model already counts this line (a learned rating must not count it twice), or
+    when it waits on a build-stage switch (Mordecai flips the switch instead)."""
+    if any(w in line.lower() for w in K.get("stage_off_words", ())):
+        return True
+    st = stats_from_mods([line])
+    key = UNUM_RE.sub("#", line).lstrip("+").replace(" +#", " #")      # stats_from_mods's generic key
+    kind, _ = _line_kind(key, [st], (item or {}).get("slot"))
+    return kind != "unscored" or bool(st["why"].get(key))
+
+
+def learned_lines(item):
+    """[(line, rule, points)] for an item's lines that only a learned rating scores."""
+    t = _learned()
+    if not item or not t["table"]:
+        return []
+    key = item.get("id") or item.get("raw") or item.get("name")
+    if key in t["cache"]:
+        return t["cache"][key]
+    info = unique_info(item)
+    covered = {norm_line(r["line"]) for r in (info or {}).get("rated", []) if r.get("line")}
+    out = []
+    for m in item.get("mods", []):
+        rule = t["table"].get(norm_line(m))
+        if rule and norm_line(m) not in covered and not model_scores_line(m, item):
+            out.append((m, rule, rule_value(rule, m)))
+    t["cache"][key] = out
+    return out
+
+
+def learned_points(item):
+    return sum(p for _, _, p in learned_lines(item))
+
+
+def rate_question(item, line):
+    return (f"Rate this line for my {PROF['title']}: \"{line}\" (on {item.get('name', 'an item')}, "
+            f"{item.get('base', '')}). Is it worth anything, and how much?")
+
+
 def unique_points(item):
     info = unique_info(item)
     return info["pts"] if info else 0.0
@@ -1152,7 +1243,12 @@ def unique_item_lines(item):
     if not info:
         return []
     out = [f"Special effect: {_short(r['short'])} — {_effect_text(r)}" for r in info["rated"]]
-    out += [f"Special effect not rated — Ask Mordecai: {_short(s)}" for s in info["unrated"]]
+    for s in info["unrated"]:
+        rule = learned_rule(s)
+        if rule:
+            out.append(f"Special effect: {_short(s)} — {_learned_note(rule, s).strip()[1:-1]}")
+        else:
+            out.append(f"Special effect not rated — Ask Mordecai: {_short(s)}")
     return out
 
 
@@ -1287,7 +1383,9 @@ def attack_damage(items):
            * hit_chance(acc) * (1 + EXTRA_PROJ_MORE * g("extra_proj") / 100) * mark)
     if m["crit"]:
         base = avg_range((bow or {}).get("props", {}).get("Critical Hit Chance", "")) or ATTACK_BASE_CRIT
-        dmg *= crit_mult(g, base=base, inc_keys=("crit_chance", "attack_crit"), inc_base=ATTACK_CRIT_INC_BASE)
+        inc_base = K.get("crit_inc_base")
+        dmg *= crit_mult(g, base=base, inc_keys=("crit_chance", "attack_crit"),
+                         inc_base=ATTACK_CRIT_INC_BASE if inc_base is None else inc_base)
     return dmg
 
 
@@ -1375,6 +1473,15 @@ TABLE_KEYS = {"life", "life_pct", "es", "es_pct", "es_pct_g", "es_pct_x", "es_bo
               "mana", "mana_pct", "str", "dex", "int"}
 
 
+def set_stage(stage):
+    """Mordecai changed the build stage: score with it from now on (no restart)."""
+    global STAGE
+    STAGE = stage or {}
+    build_profiles.apply_stage(K, PROFILE, STAGE)
+    if _LEARNED:
+        _LEARNED["cache"] = {}
+
+
 def build_damage(items):
     return attack_damage(items) if ATTACKER else caster_mult(*items)
 
@@ -1418,7 +1525,8 @@ def set_profile(sel, base_res):
             "spirit": g("spirit"), "mana": g("mana") + g("mana_pct") * CHAR["Mana"] / 100,
             "str": g("str"), "dex": g("dex"), "int": g("int"),
             "charm": charm_slots_of(belt) if belt else 0, "res": res, "max_res": max_res,
-            "misc": {k: g(k) for k in MISC_W}, "unique": sum(unique_points(i) for i in items)}
+            "misc": {k: g(k) for k in MISC_W}, "unique": sum(unique_points(i) for i in items),
+            "learned": sum(learned_points(i) for i in items)}
 
 
 def profile_points(pr, target):
@@ -1431,7 +1539,7 @@ def profile_points(pr, target):
             "spirit": pr["spirit"] * W_SPIRIT, "mana": pr["mana"] * W_MANA,
             "attr": (pr["str"] + pr["dex"] + pr["int"]) * W_ATTR,
             "charm": pr["charm"] * W_CHARM_SLOT, "res": res_points(pr["res"], target, pr["max_res"]) * d,
-            "other": other, "unique": pr.get("unique", 0.0)}
+            "other": other, "unique": pr.get("unique", 0.0), "learned": pr.get("learned", 0.0)}
 
 
 def compare_sets(cur, new, base_res, target):
@@ -1514,7 +1622,8 @@ def comparison_rows(a, b, parts, dmg_pct, res_known):
 def points_breakdown(parts):
     names = {"dmg": "damage", "life": "life", "es": "ES", "armour": "armour", "evasion": "evasion",
              "move": "move speed", "spirit": "spirit", "mana": "mana", "attr": "attributes",
-             "charm": "charm slots", "res": "resistances", "other": "other", "unique": "unique effect"}
+             "charm": "charm slots", "res": "resistances", "other": "other", "unique": "unique effect",
+             "learned": "rated by Mordecai"}
     bits = [f"{names.get(k, k)} {'+' if v > 0 else ''}{fmt(v)}" for k, v in
             sorted(parts.items(), key=lambda kv: -abs(kv[1])) if abs(v) >= 0.5]
     return "Points: " + (", ".join(bits) if bits else "no change")
@@ -1560,9 +1669,17 @@ def _line_kind(key, stats_list, slot):
         return "other", note
     if why:
         return "unscored", f"  ({why})"
+    if any(w in key.lower() for w in K.get("stage_off_words", ())):
+        return "unscored", "  (not counted yet: Mordecai switches it on when your build is ready for it)"
     if any(w in key.lower() for w in DEAD_STAT_WORDS):
         return "unscored", "  (useless for this build)"
     return "unscored", "  (not scored)"
+
+
+def _learned_note(rule, line):
+    p = rule_value(rule, line)
+    why = f", {rule['reason']}" if rule.get("reason") else ""
+    return f"  (rated by Mordecai: {'+' if p > 0 else ''}{fmt(p)}{why})"
 
 
 def _mod_changes(item, old, slot):
@@ -1577,7 +1694,19 @@ def _mod_changes(item, old, slot):
     special = {norm_line(l) for it in (item, old) for l in ((unique_info(it) or {}).get("special") or [])}
 
     def unscored_note(k, note):
-        return "  (unique special effect, see above)" if norm_line(k) in special else note
+        if norm_line(k) in special:
+            return "  (unique special effect, see above)"
+        if note == "  (not scored)":
+            return "  (not scored) Ask Mordecai"
+        return note
+
+    def learned(k):
+        """A learned rating for this line on either item (the generic key has # for numbers)."""
+        for it in (item, old):
+            for m, rule, _ in learned_lines(it) if it else []:
+                if norm_line(m) == norm_line(k):
+                    return rule, m
+        return None
     for k in sorted(set(old_g) | set(new_g)):
         a_, b_ = old_g.get(k, 0.0), new_g.get(k, 0.0)
         if abs(b_ - a_) < 0.01:
@@ -1585,6 +1714,9 @@ def _mod_changes(item, old, slot):
         sign = "+" if b_ > a_ else "-"
         text = k.replace("# to #", f"avg {fmt(abs(b_ - a_))}") if "# to #" in k else k.replace("#", fmt(abs(b_ - a_)), 1)
         kind, note = _line_kind(k, sts, slot)
+        hit = learned(k) if kind == "unscored" else None
+        if hit:
+            kind, note = "other", _learned_note(*hit)
         if kind == "dmg":
             detail.append(f"{sign} {text}{note}")
         elif kind == "other":
@@ -1599,7 +1731,10 @@ def _mod_changes(item, old, slot):
     for m in sorted(plain_new ^ plain_old):
         sign = "+" if m in plain_new else "-"
         kind, note = _line_kind(m, sts, slot)
-        if kind == "unscored":
+        hit = learned(m) if kind == "unscored" else None
+        if hit:
+            kind, note = "other", _learned_note(*hit)
+        elif kind == "unscored":
             note = unscored_note(m, note)
         (detail if kind == "dmg" else other if kind in ("other", "table") else unscored).append(f"{sign} {m}{note}")
     if detail:
@@ -2587,7 +2722,10 @@ def run_gui():
             if "Ask Mordecai" in l and item:                # layer 3: a clickable link to the Mordecai tab
                 pre, _, rest = l.partition("Ask Mordecai")
                 link = f"mlink{i}"
-                q = mordecai_question(item, rest.lstrip(": ").strip())
+                if l.startswith(("+ ", "- ")):            # a "Not scored" line: ask Mordecai to rate it
+                    q = rate_question(item, l[2:].split("  (")[0])
+                else:
+                    q = mordecai_question(item, rest.lstrip(": ").strip())
                 body.insert("end", pre, (tag,) if tag else ())
                 body.insert("end", "Ask Mordecai", ("mlink", link))
                 body.insert("end", rest + "\n", (tag,) if tag else ())

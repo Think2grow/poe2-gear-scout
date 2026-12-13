@@ -22,3 +22,7 @@ mordecai_session.json
 mordecai_*.json.tmp
 mordecai_data/*.tmp
 custom_builds/
+build_stage.json
+build_stage.json.tmp
+stat_knowledge.json
+stat_knowledge.json.tmp

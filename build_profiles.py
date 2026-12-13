@@ -398,8 +398,8 @@ def _element_pen(element):
     return out
 
 
-def knobs(p):
-    """Everything the scoring engine reads from a profile. See the module doc."""
+def knobs(p, stage=None):
+    """Everything the scoring engine reads from a profile (and the build stage Mordecai set). See the module doc."""
     arch, elem, dfn = p["archetype"], p["element"], p["defense"]
     bi = p.get("builtin") or {}
     custom = "builtin" not in p
@@ -487,7 +487,98 @@ def knobs(p):
         if arch == "aura":
             k["misc_w"]["ally_res"] = (0.3, None)          # per 1% resistance for allies in your presence
     k["model"] = model_config(arch, elem, main, custom, bool(bi.get("archmage")))
+    apply_stage(k, p, stage)
     return k
+
+
+# ----------------------------------------------------------------- build stage
+# Some stats only pay off once the build has invested in them (crit needs crit notables, the ascendancy and a
+# weapon worth critting with). Mordecai decides when that is, from the player's level, tree and gear, and flips
+# the switch here; Gear Scout scores with it from then on. build_stage.json is a user file (updates keep it):
+#   {"<build id>": {"crit": {"on": true, "reason": "...", "date": "2026-12-13", "tree_crit_inc": 80}}}
+STAGE_FILE = "build_stage.json"
+STAGE_SWITCHES = {
+    "crit": {"label": "Critical hits", "words": ("critical",),
+             "about": "critical hit chance and critical damage bonus count in gear scores and the damage model"},
+}
+CRIT_KEYS = {"crit_chance", "attack_crit", "crit_bonus", "crit_bonus_inc"}
+
+
+def stage_defaults(p):
+    """{switch: on by default} for the switches this build has. Spell builds always score crit (their model is
+    built on it) and DoT builds never hit, so only attack builds have the crit switch. The shipped Deadeye starts
+    without crit; custom attack builds start with it (as before stages existed)."""
+    if p["archetype"] in ("attack_ranged", "attack_melee"):
+        return {"crit": "builtin" not in p}
+    return {}
+
+
+def load_stage(app_dir, bid):
+    """This build's saved stage: {switch: {"on", "reason", "date", ...}} (empty when Mordecai hasn't set one)."""
+    try:
+        with open(os.path.join(app_dir, STAGE_FILE), encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    got = doc.get(bid) if isinstance(doc, dict) else None
+    return {k: v for k, v in got.items() if k in STAGE_SWITCHES and isinstance(v, dict)} \
+        if isinstance(got, dict) else {}
+
+
+def save_stage(app_dir, bid, switch, on, reason, tree_crit_inc=None, today=None):
+    """Write one switch for one build (atomic). Returns the build's whole stage."""
+    path = os.path.join(app_dir, STAGE_FILE)
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+        if not isinstance(doc, dict):
+            doc = {}
+    except (OSError, ValueError):
+        doc = {}
+    entry = {"on": bool(on), "reason": str(reason or "").strip()[:300],
+             "date": today or time.strftime("%Y-%m-%d")}
+    if switch == "crit" and on and tree_crit_inc is not None:
+        entry["tree_crit_inc"] = max(0.0, min(500.0, float(tree_crit_inc)))
+    doc.setdefault(bid, {})[switch] = entry
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, indent=1, ensure_ascii=False)
+    os.replace(tmp, path)
+    return load_stage(app_dir, bid)
+
+
+def stage_state(p, stage):
+    """{switch: {"on", "default", "set_by_mordecai", "reason", "date"}} for this build's switches."""
+    out = {}
+    for sw, default in stage_defaults(p).items():
+        e = (stage or {}).get(sw) or {}
+        row = {"label": STAGE_SWITCHES[sw]["label"], "on": bool(e.get("on", default)), "default": default,
+               "set_by_mordecai": bool(e)}
+        for f in ("reason", "date", "tree_crit_inc"):
+            if f in e:
+                row[f] = e[f]
+        out[sw] = row
+    return out
+
+
+def apply_stage(k, p, stage):
+    """Set the engine's knobs for the build stage, in place (the app holds references to k["dead"] and the
+    model's key set, so a change made while it runs takes effect at once)."""
+    st = stage_state(p, stage)
+    m = k["model"]
+    if "crit" in st:
+        on = st["crit"]["on"]
+        m["crit"] = on
+        words = STAGE_SWITCHES["crit"]["words"]
+        if on:
+            m["keys"] |= CRIT_KEYS
+            k["dead"][:] = [w for w in k["dead"] if w not in words]
+        else:
+            m["keys"] -= CRIT_KEYS
+            k["dead"].extend(w for w in words if w not in k["dead"])
+        k["crit_inc_base"] = st["crit"].get("tree_crit_inc") if on else None
+    k["stage"] = st
+    k["stage_off_words"] = tuple(w for sw, row in st.items() if not row["on"] for w in STAGE_SWITCHES[sw]["words"])
 
 
 def model_config(arch, elem, main, custom, archmage=False):

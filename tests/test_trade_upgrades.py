@@ -489,7 +489,7 @@ class Tool(Base):
                                 "clock": self.clock, "sleep": self.clock.sleep}
 
     def test_appended_last(self):
-        self.assertEqual(M.TOOL_DEFS[-1]["name"], "find_trade_upgrades")
+        self.assertEqual([t["name"] for t in M.TOOL_DEFS][-6:-4], ["propose_build_profile", "find_trade_upgrades"])
         self.assertIn("find_trade_upgrades", M.LOCAL_TOOLS)
         self.assertIn("find_trade_upgrades", M.system_prompt({"game_version": "1.0"}))
         self.assertIn("find_trade_upgrades", MU.TOOL_WORDS)

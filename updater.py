@@ -12,7 +12,7 @@ What an update does
    compiles, every .json parses, and the version is newer than the one installed.
 3. Copies over ONLY the files listed in the zip's manifest.json. Per-user files (profile.json,
    gear_scout_save.json, gear_scout_save.<build>.json, prices.json, prices_live_cache.json, icons\,
-   mordecai_key.json, mordecai_settings.json, mordecai_session.json, backups, *.bak) are never
+   mordecai_key.json, mordecai_settings.json, mordecai_session.json, build_stage.json, stat_knowledge.json, backups, *.bak) are never
    written or deleted.
 4. Every file it replaces is copied to .update_backup\<old version>-<time>\ first. If anything
    fails part way, all replaced files are put back and new files removed (rollback).
@@ -45,7 +45,7 @@ MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
 
 # Never written, replaced or deleted by an update, whatever the manifest says.
 PROTECTED_FILES = {"profile.json", "gear_scout_save.json", "prices.json", "prices_live_cache.json",
-                   "trade_stats_cache.json",
+                   "trade_stats_cache.json", "build_stage.json", "stat_knowledge.json",
                    "mordecai_key.json", "mordecai_settings.json", "mordecai_session.json"}   # Mordecai: key, settings, chat
 PROTECTED_DIRS = {"icons", TMP_DIR_NAME, BACKUP_DIR_NAME, ".git", "__pycache__",
                   "custom_builds"}                                           # builds the player made

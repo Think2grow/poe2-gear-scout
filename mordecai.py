@@ -43,6 +43,7 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 KEY_FILE = "mordecai_key.json"
 SETTINGS_FILE = "mordecai_settings.json"
 SESSION_FILE = "mordecai_session.json"
+KNOWLEDGE_FILE = "stat_knowledge.json"   # ratings the checker uses + notes; a user file (updates keep it)
 DATA_DIR = "mordecai_data"
 
 API_URL = "https://api.anthropic.com/v1/messages"
@@ -852,6 +853,48 @@ TOOL_DEFS = [
          "sort": {"type": "string", "enum": ["upgrade", "value"],
                   "description": "upgrade: biggest upgrade first (default); value: upgrade % per exalted"}},
          ["slot"])},
+    {"name": "set_build_stage",
+     "description": "Switch a stat group on or off in Gear Scout's scoring for the stage the build is at. 'crit' "
+                    "(attack builds): critical hit chance and damage count in gear scores. You decide when, from "
+                    "the player's level, act, allocated passives, ascendancy, weapon and guide; get_character "
+                    "shows the current switches. Applies at once and the player sees a note with your reason.",
+     "input_schema": _schema({
+         "switch": {"type": "string", "enum": sorted(BP.STAGE_SWITCHES)},
+         "on": {"type": "boolean"},
+         "reason": dict(_S, description="One line the player sees, e.g. 'You took Precise Point and the Deadeye "
+                                        "crit nodes; crit now pays off'"),
+         "tree_crit_inc": {"type": "number", "minimum": 0, "maximum": 500,
+                           "description": "crit on: total % increased critical hit chance for attacks from the "
+                                          "allocated tree and ascendancy (from get_passive stats). Leave out to "
+                                          "use 50"}},
+         ["switch", "on", "reason"])},
+    {"name": "recall",
+     "description": "What you already worked out for this build: saved line ratings and notes. Call it before "
+                    "researching a stat, an effect or a build question; if it's there, use it and don't look it up "
+                    "again. Empty query lists everything.",
+     "input_schema": _schema({"query": dict(_S, description="Words from the line or topic, e.g. 'life per enemy hit'")},
+                             [])},
+    {"name": "rate_stat",
+     "description": "Save what a mod line is worth for this build, so Gear Scout's checker scores it itself from "
+                    "now on (lines it marks 'not scored'). Research once (game data, web search), then save. Points: "
+                    "1 point ~ 1 life, 12 points = the upgrade threshold. Give points_per for a line with a number "
+                    "(it scales with the roll), or points for a line without one.",
+     "input_schema": _schema({
+         "line": dict(_S, description="The mod line as in game, e.g. 'Grants 4 Life per Enemy Hit' (numbers "
+                                      "don't matter; every roll of the line matches)"),
+         "verdict": {"type": "string", "enum": ["rated", "useless", "conflict"]},
+         "points_per": {"type": ["number", "null"], "minimum": -50, "maximum": 50,
+                        "description": "Points per 1 of the line's number (average of a range)"},
+         "points": {"type": ["number", "null"], "minimum": -300, "maximum": 300,
+                    "description": "Flat points, for a line without a number"},
+         "reason": dict(_S, description="One line the player sees in gear checks"),
+         "source": dict(_S, description="Where it came from: a URL, or 'game data'")},
+         ["line", "verdict", "reason", "source"])},
+    {"name": "remember",
+     "description": "Save a finding you'd otherwise look up again (how a mechanic works, a guide's plan for a "
+                    "level range, when this build goes crit). recall finds it later. One fact per note.",
+     "input_schema": _schema({"topic": dict(_S, description="Short topic, e.g. 'Life on hit vs leech'"),
+                              "note": _S, "source": _S}, ["topic", "note"])},
 ]
 LOCAL_TOOLS = {t["name"] for t in TOOL_DEFS}
 
@@ -1040,6 +1083,8 @@ class ToolBox:
             res = None
         out = {"gear_scout_build": G.PROF["title"],
                "build_profile": BP.summary(G.PROFILE) if getattr(G, "PROFILE", None) else None,
+               "build_stage": (BP.stage_state(G.PROFILE, getattr(G, "STAGE", None)) or "no stage switches")
+               if getattr(G, "PROFILE", None) else None,
                "act": "maps (endgame)" if st.get("act", 1) > 6 else f"Act {st.get('act', 1)}",
                "resistance_target": G.res_target(st) if st else None,
                "resistances": {k: round(v, 1) for k, v in res.items()} if res else "not entered in Gear Scout",
@@ -1257,6 +1302,97 @@ class ToolBox:
                                                           "min_upgrade_pct", "measure", "league")})
         return res
 
+    # ---------------- saved knowledge (stat_knowledge.json: the checker reads the ratings, recall reads both)
+    def _knowledge_path(self):
+        return os.path.join(self.app_dir, KNOWLEDGE_FILE)
+
+    def _knowledge(self):
+        doc = _read_json(self._knowledge_path(), {}) or {}
+        if not isinstance(doc, dict):
+            doc = {}
+        for k in ("ratings", "notes"):
+            if not isinstance(doc.get(k), dict):
+                doc[k] = {}
+        return doc
+
+    def _save_knowledge(self, doc):
+        path = self._knowledge_path()
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(doc, f, indent=1, ensure_ascii=False)
+        os.replace(tmp, path)
+
+    def _build_id(self):
+        return getattr(self.G, "BUILD", None) or "default"
+
+    def recall(self, query=""):
+        doc, bid = self._knowledge(), self._build_id()
+        ws = _words(query)
+        hit = lambda *parts: all(w in " ".join(str(p) for p in parts).lower() for w in ws)
+        ratings = [dict(r, key=k) for k, r in (doc["ratings"].get(bid) or {}).items()
+                   if isinstance(r, dict) and hit(k, r.get("line"), r.get("reason"))]
+        notes = [n for n in (doc["notes"].get(bid) or []) if isinstance(n, dict) and hit(n.get("topic"), n.get("note"))]
+        if not ratings and not notes:
+            return {"found": False, "note": "Nothing saved on that yet. Research it, then rate_stat or remember."}
+        return {"found": True, "ratings": ratings[:30], "notes": notes[-20:]}
+
+    def rate_stat(self, line, verdict, points_per, points, reason, source):
+        G = self.G
+        line = G.clean_line(line or "")
+        if not line:
+            return {"error": "Give the mod line."}
+        if verdict == "rated" and points_per is None and points is None:
+            return {"error": "A rated line needs points_per (line with a number) or points (line without one)."}
+        if points_per is not None and not G.UNUM_RE.search(line):
+            return {"error": "That line has no number: give points instead of points_per."}
+        if G.model_scores_line(line):
+            return {"error": "Gear Scout already scores that line (or it waits on a build stage switch: use "
+                             "set_build_stage). Nothing saved."}
+        rule = {"line": line, "verdict": verdict, "reason": (reason or "").strip()[:200],
+                "source": (source or "").strip()[:300], "date": time.strftime("%Y-%m-%d")}
+        if verdict != "useless":
+            if points_per is not None:
+                rule["per"] = float(points_per)
+            else:
+                rule["pts"] = float(points or 0)
+        doc, bid = self._knowledge(), self._build_id()
+        table = doc["ratings"].setdefault(bid, {})
+        table[G.norm_line(line)] = rule
+        self._save_knowledge(doc)
+        G.load_learned(table)
+        return {"saved": True, "rating": rule, "this_roll_points": round(G.rule_value(rule, line), 2),
+                "note": "Gear checks score this line from now on, on every item."}
+
+    def remember(self, topic, note, source=""):
+        doc, bid = self._knowledge(), self._build_id()
+        notes = doc["notes"].setdefault(bid, [])
+        topic = (topic or "").strip()[:80]
+        notes[:] = [n for n in notes if not (isinstance(n, dict) and n.get("topic", "").lower() == topic.lower())]
+        notes.append({"topic": topic, "note": (note or "").strip()[:600], "source": (source or "").strip()[:300],
+                      "date": time.strftime("%Y-%m-%d")})
+        del notes[:-200]
+        self._save_knowledge(doc)
+        return {"saved": True, "topic": topic}
+
+    def set_build_stage(self, switch, on, reason, tree_crit_inc=None):
+        G = self.G
+        prof = getattr(G, "PROFILE", None)
+        if not prof:
+            return {"error": "Gear Scout's build isn't loaded."}
+        if switch not in BP.stage_defaults(prof):
+            return {"error": f"{prof['title']} has no {switch!r} switch (only attack builds have crit: spell builds "
+                             "always score it, damage over time builds never crit)."}
+        if not (reason or "").strip():
+            return {"error": "Give the player a one-line reason."}
+        stage = BP.save_stage(self.app_dir, prof["id"], switch, on, reason, tree_crit_inc)
+        if hasattr(G, "set_stage"):
+            G.set_stage(stage)
+        row = BP.stage_state(prof, stage)[switch]
+        if self.notify:
+            self.notify("stage", dict(row, switch=switch))
+        return {"saved": True, "switch": switch, "now": row,
+                "note": "Gear checks use this from now on. Items checked before keep their old verdicts."}
+
     def set_build_goal(self, goal):
         self.session.goal = goal.strip()[:300]
         try:
@@ -1322,6 +1458,15 @@ class ToolBox:
                 res = self.save_guide(data["title"], data["text"], data.get("source_url"))
             elif name == "propose_build_profile":
                 res = self.propose_build_profile(data["profile"])
+            elif name == "set_build_stage":
+                res = self.set_build_stage(data["switch"], data["on"], data["reason"], data.get("tree_crit_inc"))
+            elif name == "recall":
+                res = self.recall(data.get("query") or "")
+            elif name == "rate_stat":
+                res = self.rate_stat(data["line"], data["verdict"], data.get("points_per"), data.get("points"),
+                                     data["reason"], data["source"])
+            elif name == "remember":
+                res = self.remember(data["topic"], data["note"], data.get("source") or "")
             elif name == "find_trade_upgrades":
                 res = self.find_trade_upgrades(data["slot"], data.get("min_upgrade_pct", 10),
                                                data.get("max_price_exalted"), data.get("item_class"),
@@ -1369,6 +1514,17 @@ conflict with the guide only when it matters, and say why.
 - One step at a time. Lead with the single most useful next action (one passive to take, one item change, one gem \
 swap) and a one-line reason. Offer what comes after only if asked. Keep answers short: a few lines, bullets for lists, \
 no preamble, no recap of the question.
+- Saved knowledge saves tokens. Before you research a stat, an effect or a question you may have answered \
+before, call recall. When a gear check shows a line "not scored" (or the player asks what a line is worth), \
+recall it; if it isn't saved, research it once (game data first, web search if needed), decide what it's worth \
+for this build and save it with rate_stat, so Gear Scout scores it itself from then on. Save other lasting \
+findings with remember. Don't rate lines Gear Scout already scores.
+- Build stage: you decide when the build starts valuing stats it only uses later. get_character's build_stage \
+shows the switches (crit for attack builds). Going crit too early is a mistake: keep crit off through the campaign \
+and early levels, and switch it on with set_build_stage only once the build has invested (crit notables or the \
+ascendancy's crit nodes allocated, a weapon with good base crit, the guide moving to crit). Look again whenever \
+the player levels up a lot, finishes an act, imports a new tree, or a crit item comes up, and when you change it, \
+say why in one line. If they ask about crit before it's time, say what has to happen first.
 - Passive tree: when the player's tree is imported (get_character lists allocated passives), use nearby_notables and \
 path_between to suggest real, reachable nodes with the exact number of points. If it isn't imported, ask where they \
 are (class, level, the area of the tree), or suggest importing their Path of Building build in the Gear tab. \

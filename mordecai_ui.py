@@ -39,6 +39,10 @@ TOOL_WORDS = {
     "save_guide": "saving the guide",
     "propose_build_profile": "preparing a build for Gear Scout",
     "find_trade_upgrades": "searching the trade site and scoring the listings",
+    "set_build_stage": "updating what your gear checks count",
+    "recall": "checking what I already know",
+    "rate_stat": "saving that rating for your gear checks",
+    "remember": "saving that for next time",
 }
 
 INLINE = re.compile(r"(\*\*[^*\n]+?\*\*|`[^`\n]+`|\*[^*\s][^*\n]*?\*)")
@@ -628,6 +632,10 @@ class MordecaiTab:
             self._profile_card(payload)
         elif kind == "trade":
             self._trade_card(payload)
+        elif kind == "stage":
+            what = payload.get("label") or payload.get("switch", "")
+            self.note(f"Gear checks: {what} {'now count' if payload.get('on') else 'no longer count'}. "
+                      f"Mordecai: {payload.get('reason', '')}")
 
     def _profile_card(self, prof):
         """"Use <title> in Gear Scout?" with Use it / Not now. Nothing is written or switched before Use it."""
