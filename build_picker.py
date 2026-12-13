@@ -375,6 +375,7 @@ def pick(app_dir=APP_DIR, current=None, parent=None, text_size=0, text_color=Non
             t = tk.Label(row, text=name, bg=C_PANEL, fg=C_GOLD, font=F_CARD, anchor="w", cursor="hand2")
             t.pack(side="left")
             labels = [txt, row, t]
+            dl = None
             if tag:
                 g = tk.Label(row, text=tag, bg=C_PANEL, fg=C_DIM, font=F_SMALL, cursor="hand2")
                 g.pack(side="left", padx=(8, 0), pady=(3, 0))
@@ -395,7 +396,7 @@ def pick(app_dir=APP_DIR, current=None, parent=None, text_size=0, text_color=Non
             def hover(on, k=key, o=outer):
                 if chosen() != k:
                     o.config(bg=C_EDGE_HI if on else C_EDGE)
-            for w in [inner, dot] + [l for l in labels if l.cget("text") != "Delete"]:
+            for w in [inner, dot] + [l for l in labels if l is not dl]:
                 w.bind("<Button-1>", lambda e, k=key: (on_pick(k), paint()))
                 if on_double:
                     w.bind("<Double-Button-1>", lambda e, k=key: (on_pick(k), paint(), on_double()))

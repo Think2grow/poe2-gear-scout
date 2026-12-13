@@ -14,7 +14,7 @@ It is a fan-made tool. It is not affiliated with or endorsed by Grinding Gear Ga
 - **Mordecai, the build guide.** A chat tab that guides your build one step at a time. Tell it what you play, paste a guide from the web, paste an item, or ask what to take next on the passive tree. It checks the PoE2 1.0 passive tree, gems and uniques (a local data pack built from Path of Building), your saved gear and your Path of Building import before it answers, and searches the web (official patch notes first) for anything newer. It runs on Claude (Anthropic) with your own key; see "Mordecai" below.
 - **Updates.** Press the Update button in the app to get the latest version. Your own files are never touched.
 
-Supported builds: Lightning Arrow Deadeye, ED Contagion Lich, Arc Sorceress.
+Supported builds: Lightning Arrow Deadeye, ED Contagion Lich, Arc Sorceress, plus builds of your own: ask Mordecai for one (or paste a guide's link in its chat) and press **Use it**, or make one with **New build...** in Change build. Gear checks, crafting and trade searches then score for that build (ranged or melee attacks, spells, damage over time, minions or auras, any element). A build you add is stored in `custom_builds/<id>.json`; its format is documented at the top of `build_profiles.py`.
 
 ## What it does not do
 
@@ -36,13 +36,13 @@ Full instructions for each build are in the `readme` folder.
 
 Mordecai needs an Anthropic key. Each player gets their own from the owner (keys start with `sk-ant-`), each with a monthly spending limit. Open the Mordecai tab, paste the key, press **Test**, then **Save**. The key is stored only in `mordecai_key.json` in the Gear Scout folder, is never shown again after saving, and **Disconnect** deletes it.
 
-- Model: Claude Opus 5.5 by default, set in `mordecai_settings.json` (`"model"`; `claude-sonnet-5-5` costs about half). If Claude declines a question, Anthropic retries it on another Claude model (server-side fallback), so you still get an answer.
+- Model: **Auto** by default (the Model menu in the tab, or `"model"` in `mordecai_settings.json`). Auto sends item questions and short lookups to Claude Haiku 5.5 and planning (passive tree, new builds, guides, gear and crafting plans) to Claude Sonnet 5.5; if Haiku declines or keeps failing, the question is asked again on Sonnet once. It never picks Opus by itself. Picking Opus, Sonnet or Haiku in the menu keeps that model. If Sonnet or Opus declines a question, Anthropic retries it on another Claude model (server-side fallback).
 - Cost: a typical question costs a few cents (more when it searches the web or reads a long guide). The status line shows the running cost of the conversation.
 - Game data: `mordecai_data/` (passive tree, gems, uniques for PoE2 1.0), generated from Path of Building PoE2 (MIT License, see `THIRD_PARTY_NOTICES.txt`). The tab shows which version it uses. When PoE2 patches, the owner rebuilds it with one command (`py -3 tools/build_mordecai_data.py`) and players get it through the Update button.
 
 ## Your files
 
-These stay on your PC, are never uploaded, and are never replaced by an update: `profile.json`, `gear_scout_save.json` (and `gear_scout_save.<build>.json`, gear set aside when you change builds), `prices.json`, `prices_live_cache.json`, `trade_stats_cache.json`, `mordecai_key.json`, `mordecai_settings.json`, `mordecai_session.json` and the `icons` folder.
+These stay on your PC, are never uploaded, and are never replaced by an update: `profile.json`, `gear_scout_save.json` (and `gear_scout_save.<build>.json`, gear set aside when you change builds), `prices.json`, `prices_live_cache.json`, `trade_stats_cache.json`, `mordecai_key.json`, `mordecai_settings.json`, `mordecai_session.json`, the `custom_builds` folder (builds you added) and the `icons` folder.
 
 ## Credits and data
 

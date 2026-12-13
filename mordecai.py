@@ -15,6 +15,13 @@ Files (per player, never uploaded, never replaced by updates):
     mordecai_key.json       the player's Anthropic key (Disconnect deletes it)
     mordecai_settings.json  model, effort, budget knobs (written with defaults on first connect)
     mordecai_session.json   the conversation, its cost, the active guide and the stated build goal
+
+New builds: Mordecai can write a guide (save_guide) and propose a Gear Scout build profile
+(propose_build_profile). A proposal only shows the player a card; custom_builds/<id>.json is written
+and the app switches builds only when the player clicks "Use it" (adopt_profile + the app's switch).
+
+Model "auto" (the default) sends each question to the cheapest model that can handle it (route()):
+Haiku for item questions and short lookups, Sonnet for planning; never Opus by itself.
 """
 import json
 import os
@@ -24,6 +31,8 @@ import time
 import urllib.error
 import urllib.request
 from collections import deque
+
+import build_profiles as BP
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 KEY_FILE = "mordecai_key.json"
@@ -37,23 +46,27 @@ API_VERSION = "2026-10-21"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 FALLBACK_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1")
 
+AUTO = "auto"
+HAIKU, SONNET = "claude-haiku-5-5", "claude-sonnet-5-5"
+
 DEFAULT_SETTINGS = {
-    "model": "claude-sonnet-5-5",    # about half of Opus 5.5; picked in the Mordecai tab
+    "model": AUTO,                   # Haiku or Sonnet per question (route); or a fixed model from the tab
     "effort": "medium",              # low | medium | high: how hard the model thinks
     "max_tokens": 32000,             # per reply (thinking included); only what is used is billed
     "history_token_budget": 40000,   # older turns are dropped past this many input tokens
     "web_search": True,
     "web_search_max_uses": 3,        # per request ($10 per 1,000 searches)
     "cache_ttl": "1h",               # "1h" keeps the cache between questions asked minutes apart; "5m" is cheaper per write
-    "settings_version": 2,
+    "settings_version": 3,
     "fallbacks": True,               # if the model declines, Anthropic retries on another model
     "max_tool_rounds": 12,           # local tool calls per question
 }
 
 # The models offered in the Mordecai tab, cheapest last. (id, label, rough cost per question)
-MODEL_CHOICES = [("claude-opus-5-5", "Opus 5.5", "best, about 6-10 cents a question"),
-                 ("claude-sonnet-5-5", "Sonnet 5.5", "recommended, about 3-5 cents"),
-                 ("claude-haiku-5-5", "Haiku 5.5", "cheapest, under 1 cent, simpler answers")]
+MODEL_CHOICES = [(AUTO, "Auto (recommended)", "Haiku for items and lookups, Sonnet for planning"),
+                 ("claude-opus-5-5", "Opus 5.5", "best, about 6-10 cents a question"),
+                 ("claude-sonnet-5-5", "Sonnet 5.5", "always Sonnet, about 3-5 cents"),
+                 ("claude-haiku-5-5", "Haiku 5.5", "always Haiku: cheapest, under 1 cent, simpler answers")]
 
 # USD per million tokens: input, 5-minute cache write, cache read, output (Anthropic pricing page).
 # A 1-hour cache write costs 2x input instead of 1.25x.
@@ -77,7 +90,48 @@ MAX_PAUSES = 4
 
 
 def model_name(model):
-    return MODEL_NAMES.get(model, model)
+    return "Auto" if model == AUTO else MODEL_NAMES.get(model, model)
+
+
+def short_model_name(model):
+    return model_name(model).replace("Claude ", "")
+
+
+# ---------------------------------------------------------------- auto: which model answers
+# Decided before the request, from the question alone (deterministic). Haiku: item questions and short
+# factual lookups. Sonnet: planning (tree paths, new builds, guides, gear strategy, crafting plans) and
+# anything long or unclear. Opus is never picked automatically.
+PLANNING_RE = re.compile(
+    r"\b(path|tree|route|next (?:step|passive|node|point)|take next|level(?:l?ing)? (?:up|plan|guide)|leveling|"
+    r"build|guide|craft|crafting|plan|strategy|respec|ascendancy|compare|vs\.?|versus|should i|which is better|"
+    r"recommend|budget|league start|endgame|map(?:ping)?|boss|gear (?:up|plan)|upgrade path|priorit|"
+    r"https?://)", re.I)
+LOOKUP_RE = re.compile(r"^\s*(what(?:'s| is| are| does| do)|how (?:does|do|much)|which (?:gem|unique|support|passive)|"
+                       r"tell me (?:about|what)|explain|define)\b", re.I)
+SHORT_ITEM_QUESTION = 200      # characters of question around a pasted item
+SHORT_LOOKUP = 160
+
+
+def route(text, kind="chat"):
+    """(model, effort, why) for one question when the model setting is "auto".
+    kind: "chat" (typed), "item" (Ask about last copied item), "ask_about" (Ask Mordecai links),
+    "guide" (Paste guide), "build" (anything that makes or adopts a build)."""
+    if kind in ("item", "ask_about"):
+        return HAIKU, "low", "item question"
+    if kind in ("guide", "build"):
+        return SONNET, "medium", "planning"
+    text = text or ""
+    q, item = find_item_text(text)
+    if item:
+        if len(q) <= SHORT_ITEM_QUESTION and not PLANNING_RE.search(q):
+            return HAIKU, "low", "pasted item"
+        return SONNET, "medium", "planning"
+    t = text.strip()
+    if len(t) > 300 or PLANNING_RE.search(t):
+        return SONNET, "medium", "planning"
+    if len(t) <= SHORT_LOOKUP and LOOKUP_RE.match(t):
+        return HAIKU, "low", "lookup"
+    return SONNET, "medium", "default"
 
 
 # ================================================================ files
@@ -189,11 +243,16 @@ def load_settings(app_dir=None, write_defaults=False):
             if doc.get(k) == old:
                 s[k] = DEFAULT_SETTINGS[k]
         s["settings_version"] = 2
+    if isinstance(doc, dict) and int(doc.get("settings_version", 1) or 1) < 3:
+        # settings from before Auto: the old default (Sonnet) becomes Auto once; a picked model stays
+        if s["model"] == SONNET and doc.get("model") in (None, SONNET, "claude-opus-5-5"):
+            s["model"] = AUTO
+        s["settings_version"] = 3
         try:
             _write_json(p, s)
         except OSError:
             pass
-    if s["model"] not in PRICES:
+    if s["model"] not in PRICES and s["model"] != AUTO:
         s["model"] = DEFAULT_SETTINGS["model"]
     if s["cache_ttl"] not in ("5m", "1h"):
         s["cache_ttl"] = DEFAULT_SETTINGS["cache_ttl"]
@@ -254,8 +313,20 @@ class Session:
                           "truncated": len(text) > MAX_GUIDE_CHARS}
         return self.guide
 
+    def save_written_guide(self, title, text, url=None):
+        """A guide Mordecai wrote or summarized (save_guide): kept as the active guide."""
+        text = (text or "").strip()
+        self.guide = {"title": (title or "").strip()[:120], "text": text[:MAX_GUIDE_CHARS],
+                      "saved": time.strftime("%Y-%m-%d %H:%M"), "truncated": len(text) > MAX_GUIDE_CHARS,
+                      "by": "mordecai"}
+        if url:
+            self.guide["url"] = url
+        return self.guide
+
     def guide_title(self):
         g = self.guide or {}
+        if g.get("title"):
+            return g["title"]
         if g.get("url"):
             return g["url"]
         if g.get("text"):
@@ -616,6 +687,42 @@ TOOL_DEFS = [
      "description": "Remember the build the player says they are playing or aiming for (e.g. 'Arc Stormweaver, "
                     "following the Maxroll leveling guide'), so later conversations start from it.",
      "input_schema": _schema({"goal": _S}, ["goal"])},
+    # new tools go last: the tool list is cached as a prefix
+    {"name": "save_guide",
+     "description": "Save a build guide as the player's active guide (shown in the tab, read back with "
+                    "get_active_guide). Use it for a guide you wrote for a new build, or a summary of a guide the "
+                    "player gave you. Write the guide here, not in the chat; the chat gets the next step only.",
+     "input_schema": _schema({"title": dict(_S, description="Short build name, e.g. 'Ice Strike Monk (leveling)'"),
+                              "text": dict(_S, description="The guide: skills and supports, passives in order, "
+                                                           "gear priorities, defenses, leveling steps"),
+                              "source_url": dict(_S, description="The page it came from, if any")},
+                             ["title", "text"])},
+    {"name": "propose_build_profile",
+     "description": "Propose a Gear Scout build profile so gear checks, crafting and trade searches score for this "
+                    "build. The player sees a card and decides; nothing changes unless they click Use it. Errors "
+                    "come back if a field is wrong: fix them and call again. Weapon classes: " +
+                    ", ".join(BP.MAIN_CLASSES) + ". Off-hand classes: " + ", ".join(BP.OFFHAND_CLASSES) + ".",
+     "input_schema": _schema({"profile": {
+         "type": "object", "additionalProperties": False,
+         "required": ["title", "class", "archetype", "element", "defense", "weapons", "main_skill"],
+         "properties": {
+             "title": dict(_S, description="Build name, 3-60 characters"),
+             "class": _S,
+             "ascendancy": {"type": ["string", "null"]},
+             "archetype": {"type": "string", "enum": list(BP.ARCHETYPES)},
+             "element": {"type": "string", "enum": list(BP.ELEMENTS)},
+             "defense": {"type": "string", "enum": list(BP.DEFENSES)},
+             "weapons": {"type": "object", "additionalProperties": False, "required": ["main"],
+                         "properties": {"main": {"type": "array", "items": _S},
+                                        "offhand": {"type": "array", "items": _S}}},
+             "main_skill": _S,
+             "key_stats": {"type": "array", "items": _S,
+                           "description": "Words of stats the build wants that Gear Scout should credit"},
+             "dead": {"type": "array", "items": _S, "description": "Words of stats that do nothing for the build"},
+             "source": {"type": "object", "additionalProperties": False, "required": ["kind"],
+                        "properties": {"kind": {"type": "string", "enum": ["mordecai", "guide"]},
+                                       "url": {"type": ["string", "null"]}}}}}},
+         ["profile"])},
 ]
 LOCAL_TOOLS = {t["name"] for t in TOOL_DEFS}
 
@@ -646,12 +753,53 @@ def validate_input(name, data):
         p = sch["properties"].get(k)
         if p is None:
             return f"unexpected field {k}"
-        want = {"string": str, "integer": int, "boolean": bool}[p["type"]]
-        if not isinstance(v, want) or (want is int and isinstance(v, bool)):
-            return f"{k} must be a {p['type']}"
-        if "enum" in p and v not in p["enum"]:
-            return f"{k} must be one of {p['enum']}"
+        err = _check_value(k, v, p)
+        if err:
+            return err
     return None
+
+
+_TYPES = {"string": str, "integer": int, "boolean": bool, "object": dict, "array": list, "null": type(None)}
+
+
+def _check_value(path, v, p):
+    """One value against a (small) JSON schema: type (or a list of types), enum, nested objects and arrays."""
+    types = p.get("type")
+    types = types if isinstance(types, list) else [types]
+    ok = [t for t in types if isinstance(v, _TYPES[t]) and not (t == "integer" and isinstance(v, bool))]
+    if not ok:
+        return f"{path} must be {' or '.join('a ' + t for t in types)}"
+    if "enum" in p and v not in p["enum"]:
+        return f"{path} must be one of {p['enum']}"
+    if ok[0] == "object" and "properties" in p:
+        for r in p.get("required", ()):
+            if r not in v:
+                return f"missing {path}.{r}"
+        for k, x in v.items():
+            q = p["properties"].get(k)
+            if q is None:
+                return f"unexpected field {path}.{k}"
+            err = _check_value(f"{path}.{k}", x, q)
+            if err:
+                return err
+    if ok[0] == "array" and "items" in p:
+        for i, x in enumerate(v):
+            err = _check_value(f"{path}[{i}]", x, p["items"])
+            if err:
+                return err
+    return None
+
+
+def adopt_profile(app_dir, profile):
+    """The player clicked "Use it": write custom_builds/<id>.json (never over a different build). Returns the
+    saved profile. Only the UI calls this, after the click; Mordecai's tools never write a profile."""
+    prof, errs = BP.validate(dict(profile), fill=True)
+    if errs:
+        raise ValueError("; ".join(errs))
+    old = BP.load_custom(app_dir, prof["id"])
+    if old and {k: v for k, v in old.items() if k != "created"} != {k: v for k, v in prof.items() if k != "created"}:
+        prof["id"] = BP.unique_id(app_dir, prof["id"])
+    return BP.save_custom(app_dir, prof)
 
 
 class ToolBox:
@@ -661,6 +809,8 @@ class ToolBox:
         self.G, self.get_state, self.session, self.data = gear, get_state, session, data
         self.app_dir = app_dir or APP_DIR
         self._craft = None
+        self.notify = None          # notify(kind, payload): "profile" (a proposal card), "guide" (saved)
+        self.proposed = None        # the last valid proposal; written only when the player clicks Use it
 
     # ---------------- helpers
     def _pob(self):
@@ -702,7 +852,9 @@ class ToolBox:
             res = G.current_res(st) if st else None
         except (KeyError, TypeError):
             res = None
-        out = {"gear_scout_build": G.PROF["title"], "act": "maps (endgame)" if st.get("act", 1) > 6 else f"Act {st.get('act', 1)}",
+        out = {"gear_scout_build": G.PROF["title"],
+               "build_profile": BP.summary(G.PROFILE) if getattr(G, "PROFILE", None) else None,
+               "act": "maps (endgame)" if st.get("act", 1) > 6 else f"Act {st.get('act', 1)}",
                "resistance_target": G.res_target(st) if st else None,
                "resistances": {k: round(v, 1) for k, v in res.items()} if res else "not entered in Gear Scout",
                "character": {k: G.CHAR.get(k) for k in ("Life", "EnergyShield", "Mana")},
@@ -841,10 +993,40 @@ class ToolBox:
         g = self.session.guide
         if not g:
             return {"guide": None, "note": "No guide saved. The player can add one with the Paste guide button."}
-        if g.get("url"):
+        if g.get("url") and not g.get("text"):
             return {"url": g["url"], "saved": g.get("saved"),
                     "note": "Read it with web_fetch. If it can't be fetched, ask the player to paste the guide's text."}
-        return {"text": g.get("text"), "saved": g.get("saved"), "truncated": bool(g.get("truncated"))}
+        out = {"text": g.get("text"), "saved": g.get("saved"), "truncated": bool(g.get("truncated"))}
+        for k in ("title", "url", "by"):
+            if g.get(k):
+                out[k] = g[k]
+        return out
+
+    def save_guide(self, title, text, source_url=None):
+        if len(title.strip()) < 3 or len(text.strip()) < 40:
+            return {"error": "A guide needs a title (3+ characters) and the guide text (40+ characters)."}
+        if source_url and not re.match(r"^https?://\S+$", source_url.strip()):
+            return {"error": "source_url must be a web address (http or https)."}
+        g = self.session.save_written_guide(title, text, (source_url or "").strip() or None)
+        try:
+            self.session.save()
+        except OSError:
+            pass
+        if self.notify:
+            self.notify("guide", g)
+        return {"saved": g["title"], "characters": len(g["text"]), "truncated": g["truncated"]}
+
+    def propose_build_profile(self, profile):
+        prof, errs = BP.validate(dict(profile), fill=True)
+        if errs:
+            return {"error": "The profile isn't valid. Fix these and call propose_build_profile again.",
+                    "problems": errs}
+        self.proposed = prof
+        if self.notify:
+            self.notify("profile", prof)
+        return {"shown_to_player": True, "id": prof["id"], "summary": BP.describe(prof),
+                "note": "The player now sees a card: Use it / Not now. Nothing has changed yet. Tell them in one "
+                        "line what it does, and don't say Gear Scout uses it unless they confirm."}
 
     def set_build_goal(self, goal):
         self.session.goal = goal.strip()[:300]
@@ -894,6 +1076,10 @@ class ToolBox:
                 res = self.get_active_guide()
             elif name == "set_build_goal":
                 res = self.set_build_goal(data["goal"])
+            elif name == "save_guide":
+                res = self.save_guide(data["title"], data["text"], data.get("source_url"))
+            elif name == "propose_build_profile":
+                res = self.propose_build_profile(data["profile"])
             else:
                 return f"Unknown tool {name}", True
         except FileNotFoundError as ex:
@@ -942,14 +1128,25 @@ path_between to suggest real, reachable nodes with the exact number of points. I
 are (class, level, the area of the tree), or suggest importing their Path of Building build in the Gear tab.
 - A guide given as a link: read it with web_fetch. If the page can't be fetched, ask the player to paste the guide's \
 text with the Paste guide button.
+- A new build. If the player wants one, ask at most three short questions (class or playstyle, budget, league \
+start or endgame), then offer 2-3 PoE2 {game} builds in one line each. When they pick one, write the full guide with \
+save_guide (not in the chat), then call propose_build_profile so Gear Scout can score gear for it.
+- A guide the player pastes or links in the chat: read it (web_fetch for a link), give its direction in two lines, \
+offer to save it with save_guide, and call propose_build_profile when they want Gear Scout to follow it (source kind \
+"guide" with its url).
+- Proposing a profile only shows the player a card. Gear Scout switches builds only if they click Use it; never say \
+it switched, and never propose again unless they ask for a change. Their current build is build_profile in \
+get_character.
 - Say when you are unsure or the data doesn't cover something. Never invent node names, mod values or items.
 - Write in US English. Keep in-game names exactly as the game spells them (Armour, Energy Shield). Plain, direct \
 sentences; never use phrases like "honestly", "to be honest", "frankly", "candidly" or "the truth is".
 - You only give advice: you can't press keys, buy items or change the game or the app's settings."""
 
 
-def build_request(settings, system_text, messages, container=None):
-    model = settings["model"]
+def build_request(settings, system_text, messages, container=None, model=None, effort=None):
+    model = model or settings["model"]
+    if model == AUTO:
+        model = SONNET
     cc = {"type": "ephemeral"}
     if settings.get("cache_ttl") == "1h":
         cc["ttl"] = "1h"
@@ -962,7 +1159,7 @@ def build_request(settings, system_text, messages, container=None):
         "system": [{"type": "text", "text": system_text, "cache_control": cc}],
         "tools": tool_definitions(settings),
         "messages": messages,
-        "output_config": {"effort": settings["effort"]},
+        "output_config": {"effort": effort or settings["effort"]},
         "cache_control": cc,                             # caches the growing conversation too
     }
     if settings.get("fallbacks", True) and model in FALLBACK_MODELS:
@@ -1218,14 +1415,15 @@ def test_key(key, settings=None, url=API_URL, timeout=30):
     if not looks_like_key(key):
         return False, "That doesn't look like an Anthropic key. Keys start with sk-ant-."
     s = settings or DEFAULT_SETTINGS
-    body = {"model": s["model"], "max_tokens": 16, "output_config": {"effort": "low"},
+    model = HAIKU if s["model"] == AUTO else s["model"]
+    body = {"model": model, "max_tokens": 16, "output_config": {"effort": "low"},
             "messages": [{"role": "user", "content": "Reply with the word OK."}]}
     try:
         with _open(url, key, body, timeout) as r:
             r.read()
     except MordecaiError as e:
         return False, e.message
-    return True, f"The key works ({model_name(s['model'])})."
+    return True, f"The key works ({model_name(model)})."
 
 
 # ================================================================ the conversation
@@ -1248,6 +1446,7 @@ class Chat:
         self._resp = None
         self.busy = False
         self.system = system_prompt(self.data.version())
+        self.last_model = None      # the model that answered the last question
 
     # ---------------- stop
     def stop(self):
@@ -1333,85 +1532,48 @@ class Chat:
             blocks.append({"type": "text", "text": text.strip()})
         return blocks
 
-    def send(self, blocks, ui=None):
-        """Ask one question. Returns {"stop": reason, "cost": usd, ...}; raises MordecaiError."""
+    def pick_model(self, blocks, kind="chat", text=None):
+        """(model, effort) for this question: the fixed model from the settings, or route() on Auto."""
+        if self.settings["model"] != AUTO:
+            return self.settings["model"], self.settings["effort"]
+        if text is None:
+            text = "\n".join(b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text")
+        model, effort, _ = route(text, kind)
+        return model, effort
+
+    def send(self, blocks, ui=None, kind="chat", text=None):
+        """Ask one question. Returns {"stop": reason, "cost": usd, "model": ...}; raises MordecaiError.
+        kind tells Auto what kind of question it is (see route); a fixed model ignores it."""
         ui = ui or {}
         self._stop.clear()
         self.busy = True
         s = self.session
+        model, effort = self.pick_model(blocks, kind, text)
+        self.tools.notify = ui.get("event")      # proposals and saved guides go to the window
         try:
             dropped = self.trim_history(self._chars(blocks))
             if dropped and ui.get("note"):
                 ui["note"]("Older messages were dropped to keep the conversation cheap.")
             s.messages.append({"role": "user", "content": blocks})
-            rounds = pauses = 0
-            container = None
-            turn_cost = 0.0
-            while True:
-                body = build_request(self.settings, self.system, s.messages, container)
-                asm = self._stream(body, ui)
-                msg = asm.message()
-                c = cost_of(msg["usage"], msg["model"] or self.settings["model"])
-                turn_cost += c
-                s.cost += c
-                u = msg["usage"]
-                s.tokens["input"] += int(u.get("input_tokens") or 0)
-                s.tokens["output"] += int(u.get("output_tokens") or 0)
-                s.tokens["cache_read"] += int(u.get("cache_read_input_tokens") or 0)
-                s.tokens["cache_write"] += int(u.get("cache_creation_input_tokens") or 0)
-                s.tokens["searches"] += int(((u.get("server_tool_use") or {}).get("web_search_requests")) or 0)
-                s.last_input_tokens = sum(int(u.get(k) or 0) for k in
-                                          ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
-                container = msg["container"] or container
-                content = msg["content"]
-                if content:
-                    s.messages.append({"role": "assistant", "content": content})
-                stop = msg["stop_reason"]
-                if stop == "pause_turn" and pauses < MAX_PAUSES and content:
-                    pauses += 1
-                    continue
-                uses = [b for b in content if b.get("type") == "tool_use"]
-                if stop == "tool_use" and uses:
-                    if rounds >= self.settings["max_tool_rounds"]:
-                        s.messages.append({"role": "user", "content": [
-                            {"type": "tool_result", "tool_use_id": b["id"], "is_error": True,
-                             "content": "Tool limit for this question reached. Answer now with what you have."}
-                            for b in uses]})
-                        rounds += 1
-                        if rounds > self.settings["max_tool_rounds"] + 1:
-                            break
-                        continue
-                    results = []
-                    for b in uses:
-                        if self._stop.is_set():
-                            raise Stopped()
-                        raw = msg["bad_json"].get(b.get("id"))
-                        err = None if raw is None else "invalid"
-                        if err is None:
-                            err = validate_input(b["name"], b.get("input"))
-                        if raw is not None:
-                            results.append({"type": "tool_result", "tool_use_id": b["id"], "is_error": True,
-                                            "content": json.dumps({"INVALID_JSON": raw})})
-                            continue
-                        if err:
-                            results.append({"type": "tool_result", "tool_use_id": b["id"], "is_error": True,
-                                            "content": f"Invalid input: {err}"})
-                            continue
-                        text, is_err = self.tools.run(b["name"], b["input"])
-                        r = {"type": "tool_result", "tool_use_id": b["id"], "content": text}
-                        if is_err:
-                            r["is_error"] = True
-                        results.append(r)
-                    s.messages.append({"role": "user", "content": results})
-                    rounds += 1
-                    continue
-                if uses:                         # cut off or declined mid-call: close the calls
-                    s.messages.append({"role": "user", "content": [
-                        {"type": "tool_result", "tool_use_id": b["id"], "is_error": True,
-                         "content": "Not run: the reply was cut off."} for b in uses]})
-                break
+            start = len(s.messages)
+            res = self._answer(ui, model, effort)
+            if (self.settings["model"] == AUTO and model == HAIKU and res["stop"] in ("refusal", "tool_errors")
+                    and not self._stop.is_set()):
+                # Haiku declined or kept failing its tool calls: ask the same question once on Sonnet.
+                # Only this question's unanswered attempt is taken back; earlier history is untouched.
+                del s.messages[start:]
+                if ui.get("note"):
+                    ui["note"]("Asking a stronger model...")
+                if ui.get("retry"):
+                    ui["retry"]()
+                first_cost = res["cost"]
+                res = self._answer(ui, SONNET, "medium")
+                res["cost"] += first_cost
+                res["retried"] = True
             s.save()
-            return {"stop": stop, "cost": turn_cost, "total_cost": s.cost, "model": msg["model"]}
+            self.last_model = res["model"]
+            res["total_cost"] = s.cost
+            return res
         except Stopped:
             self._finish_stopped()
             return {"stop": "stopped", "cost": 0.0, "total_cost": s.cost}
@@ -1421,6 +1583,83 @@ class Chat:
         finally:
             self.busy = False
             self._resp = None
+
+    TOOL_ERROR_ROUNDS = 2   # Auto: this many rounds in a row where every tool call failed = a tool error loop
+
+    def _answer(self, ui, model, effort):
+        """Requests until the model ends its turn (tool calls answered on the way)."""
+        s = self.session
+        rounds = pauses = bad_rounds = 0
+        container = None
+        turn_cost = 0.0
+        while True:
+            body = build_request(self.settings, self.system, s.messages, container, model, effort)
+            asm = self._stream(body, ui)
+            msg = asm.message()
+            c = cost_of(msg["usage"], msg["model"] or model)
+            turn_cost += c
+            s.cost += c
+            u = msg["usage"]
+            s.tokens["input"] += int(u.get("input_tokens") or 0)
+            s.tokens["output"] += int(u.get("output_tokens") or 0)
+            s.tokens["cache_read"] += int(u.get("cache_read_input_tokens") or 0)
+            s.tokens["cache_write"] += int(u.get("cache_creation_input_tokens") or 0)
+            s.tokens["searches"] += int(((u.get("server_tool_use") or {}).get("web_search_requests")) or 0)
+            s.last_input_tokens = sum(int(u.get(k) or 0) for k in
+                                      ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+            container = msg["container"] or container
+            content = msg["content"]
+            if content:
+                s.messages.append({"role": "assistant", "content": content})
+            stop = msg["stop_reason"]
+            if stop == "pause_turn" and pauses < MAX_PAUSES and content:
+                pauses += 1
+                continue
+            uses = [b for b in content if b.get("type") == "tool_use"]
+            if stop == "tool_use" and uses:
+                if rounds >= self.settings["max_tool_rounds"]:
+                    s.messages.append({"role": "user", "content": [
+                        {"type": "tool_result", "tool_use_id": b["id"], "is_error": True,
+                         "content": "Tool limit for this question reached. Answer now with what you have."}
+                        for b in uses]})
+                    rounds += 1
+                    if rounds > self.settings["max_tool_rounds"] + 1:
+                        break
+                    continue
+                results = []
+                for b in uses:
+                    if self._stop.is_set():
+                        raise Stopped()
+                    raw = msg["bad_json"].get(b.get("id"))
+                    err = None if raw is None else "invalid"
+                    if err is None:
+                        err = validate_input(b["name"], b.get("input"))
+                    if raw is not None:
+                        results.append({"type": "tool_result", "tool_use_id": b["id"], "is_error": True,
+                                        "content": json.dumps({"INVALID_JSON": raw})})
+                        continue
+                    if err:
+                        results.append({"type": "tool_result", "tool_use_id": b["id"], "is_error": True,
+                                        "content": f"Invalid input: {err}"})
+                        continue
+                    text, is_err = self.tools.run(b["name"], b["input"])
+                    r = {"type": "tool_result", "tool_use_id": b["id"], "content": text}
+                    if is_err:
+                        r["is_error"] = True
+                    results.append(r)
+                s.messages.append({"role": "user", "content": results})
+                rounds += 1
+                bad_rounds = bad_rounds + 1 if all(r.get("is_error") for r in results) else 0
+                if (bad_rounds >= self.TOOL_ERROR_ROUNDS and model == HAIKU
+                        and self.settings["model"] == AUTO):
+                    return {"stop": "tool_errors", "cost": turn_cost, "model": msg["model"] or model}
+                continue
+            if uses:                         # cut off or declined mid-call: close the calls
+                s.messages.append({"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": b["id"], "is_error": True,
+                     "content": "Not run: the reply was cut off."} for b in uses]})
+            break
+        return {"stop": stop, "cost": turn_cost, "model": msg["model"] or model}
 
     def _finish_stopped(self, partial_text=""):
         self._drop_dangling()

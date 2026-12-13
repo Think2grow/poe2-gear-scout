@@ -120,10 +120,11 @@ class KeyStorage(TmpDir):
 
     def test_settings_defaults_and_bad_values(self):
         s = M.load_settings(self.dir, write_defaults=True)
-        self.assertEqual(s["model"], "claude-sonnet-5-5")
+        self.assertEqual(s["model"], "auto")
         self.assertTrue(os.path.exists(os.path.join(self.dir, M.SETTINGS_FILE)))
         with open(os.path.join(self.dir, M.SETTINGS_FILE), "w") as f:
-            json.dump({"model": "claude-sonnet-5-5", "effort": "silly", "max_tokens": "lots", "zzz": 1}, f)
+            json.dump({"model": "claude-sonnet-5-5", "effort": "silly", "max_tokens": "lots", "zzz": 1,
+                       "settings_version": 3}, f)
         s = M.load_settings(self.dir)
         self.assertEqual(s["model"], "claude-sonnet-5-5")
         self.assertEqual(s["effort"], "medium")
@@ -670,7 +671,7 @@ class CostSaving(unittest.TestCase):
             json.dump({"model": "claude-opus-5-5", "history_token_budget": 60000, "web_search_max_uses": 5}, f)
         s = M.load_settings(self.dir)
         self.assertEqual((s["model"], s["history_token_budget"], s["web_search_max_uses"]),
-                         ("claude-sonnet-5-5", 40000, 3))
+                         ("auto", 40000, 3))
         M.save_setting(self.dir, "model", "claude-opus-5-5")      # a player who picks Opus again keeps it
         self.assertEqual(M.load_settings(self.dir)["model"], "claude-opus-5-5")
 
@@ -683,4 +684,4 @@ class CostSaving(unittest.TestCase):
     def test_unknown_model_falls_back(self):
         with open(os.path.join(self.dir, M.SETTINGS_FILE), "w") as f:
             json.dump({"model": "gpt-9", "settings_version": 2}, f)
-        self.assertEqual(M.load_settings(self.dir)["model"], "claude-sonnet-5-5")
+        self.assertEqual(M.load_settings(self.dir)["model"], "auto")

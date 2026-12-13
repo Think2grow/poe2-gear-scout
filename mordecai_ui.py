@@ -3,7 +3,7 @@
 build(parent, ctx) returns an object with .show() (tab opened) and .item_copied(item).
 ctx carries what poe2_gear_scout.run_gui already has: tk, root, gear module, state, ui_q (worker
 threads put callables there; only the Tk thread runs them), the panel/button/text_widget helpers,
-fonts and colors, and get_last_item().
+fonts and colors, get_last_item(), and switch_build(build_id, set_aside) (saves, switches, restarts).
 """
 import re
 import threading
@@ -18,6 +18,7 @@ WELCOME = [
     ("li", "I'm doing an Arc Sorceress. What should I take next on the tree?"),
     ("li", "Paste an item (Ctrl+C in game, then Ctrl+V here) and ask if it's worth wearing."),
     ("li", "Press Paste guide and paste a guide from the web; Mordecai will follow it."),
+    ("li", "Ask for a new build (\"I want a tanky minion build\"), or paste a guide's link here to switch to it."),
 ]
 
 TOOL_WORDS = {
@@ -34,6 +35,8 @@ TOOL_WORDS = {
     "get_unique": "reading the unique",
     "get_active_guide": "reading your guide",
     "set_build_goal": "remembering your build",
+    "save_guide": "saving the guide",
+    "propose_build_profile": "preparing a build for Gear Scout",
 }
 
 INLINE = re.compile(r"(\*\*[^*\n]+?\*\*|`[^`\n]+`|\*[^*\s][^*\n]*?\*)")
@@ -58,6 +61,8 @@ class MordecaiTab:
         self.busy = False
         self.live = {"buf": "", "in_text": False, "said_name": False, "code": False}
         self.pending_item = None
+        self.last_model = None       # Auto: the model that answered last (status line)
+        self.cards = []              # build cards in the chat (tests / screenshots)
 
         outer, inner = c["panel"](self.frame, "Mordecai · build guide")
         outer.pack(fill="both", expand=True)
@@ -388,7 +393,7 @@ class MordecaiTab:
                                settings=M.load_settings(self.app_dir), session=self.session, data=self.data)
         return self.chat
 
-    def send(self, text, guide_text=None, shown=None):
+    def send(self, text, guide_text=None, shown=None, kind="chat"):
         chat = self._ensure_chat()
         if not chat or self.busy:
             return
@@ -418,11 +423,13 @@ class MordecaiTab:
               "text_end": lambda: q.put(self._text_end),
               "tool": lambda n, d: q.put(lambda: self._on_tool(n, d)),
               "server_tool": lambda n, d: q.put(lambda: self._on_server_tool(n, d)),
-              "note": lambda s: q.put(lambda: self.note(s))}
+              "note": lambda s: q.put(lambda: self.note(s)),
+              "retry": lambda: q.put(self._retry_reset),
+              "event": lambda k, p: q.put(lambda: self._on_event(k, p))}
 
         def work():
             try:
-                res = chat.send(blocks, ui)
+                res = chat.send(blocks, ui, kind=kind, text=text)
                 err = None
             except M.MordecaiError as e:
                 res, err = None, e.message
@@ -438,6 +445,8 @@ class MordecaiTab:
         if lv.get("all", "").strip():
             self.session.transcript.append(("m", lv["all"].strip()))
             lv["all"] = ""
+        if res and res.get("model"):
+            self.last_model = res["model"]
         if err:
             self.note(err, "err")
         elif res:
@@ -449,6 +458,7 @@ class MordecaiTab:
             elif stop == "refusal":
                 self.note("Mordecai can't help with that one. Try asking another way.")
         self._set_busy(False)
+        self._scroll_end()
         try:
             self.session.save()
         except OSError:
@@ -497,8 +507,11 @@ class MordecaiTab:
         cost_txt = "under $0.01" if 0 < cost < 0.01 else f"about ${cost:.2f}"
         n = sum(1 for r, _ in self.session.transcript if r == "you")
         key = M.load_key(self.app_dir)
+        name = M.model_name(s["model"])
+        if s["model"] == M.AUTO and self.last_model:
+            name = f"Auto · last answer: {M.short_model_name(self.last_model)}"
         if not self.busy:
-            self.status.config(text=f"{M.model_name(s['model'])}  ·  this conversation: {n} question"
+            self.status.config(text=f"{name}  ·  this conversation: {n} question"
                                     f"{'' if n == 1 else 's'}, {cost_txt}" + (f"  ·  key {M.mask_key(key)}" if key else ""))
         self.foot.config(text=self.data.label() + "  ·  Mordecai sends your chat, build and gear summary to "
                                                  "Anthropic with your key. Enter sends, Shift+Enter adds a line.")
@@ -519,7 +532,8 @@ class MordecaiTab:
         if not it:
             self.note("Copy an item in game first (hover it and press Ctrl+C), then press this again.")
             return
-        self.send("What do you think of this item for my build? One clear answer, then the reason.\n\n" + it["raw"])
+        self.send("What do you think of this item for my build? One clear answer, then the reason.\n\n" + it["raw"],
+                  kind="item")
 
     def ask_about(self, item_text, question):
         """From elsewhere in the app (e.g. "Ask Mordecai" on a unique): send the question with the item."""
@@ -531,7 +545,8 @@ class MordecaiTab:
         if self.busy:
             self.note("Mordecai is still answering. Ask again when it's done.")
             return
-        self.send((question or "What do you think of this item for my build?").strip() + "\n\n" + (item_text or "").strip())
+        self.send((question or "What do you think of this item for my build?").strip() + "\n\n" + (item_text or "").strip(),
+                  kind="ask_about")
 
     def _new_conversation(self):
         if self.busy:
@@ -577,13 +592,13 @@ class MordecaiTab:
             if g.get("url"):
                 self.send(f"I'm following this build guide: {g['url']}\nRead it (web_fetch), tell me in two lines "
                           "what it wants, and give me my next step.",
-                          shown=f"New guide: {g['url']}")
+                          shown=f"New guide: {g['url']}", kind="guide")
             else:
                 note = " (cut to the first 60,000 characters)" if g.get("truncated") else ""
                 self.send("I saved this as my active build guide" + note + ". Tell me in two lines what it wants, "
                           "and give me my next step.",
                           guide_text="My build guide (active guide):\n\n" + g["text"],
-                          shown=f"New guide saved: {self.session.guide_title()}")
+                          shown=f"New guide saved: {self.session.guide_title()}", kind="guide")
 
         def clear():
             top.destroy()
@@ -595,6 +610,100 @@ class MordecaiTab:
         self.ctx["button"](row, "Clear guide", clear)
         self.ctx["button"](row, "Cancel", top.destroy, side="right", padx=0)
         box.focus_set()
+
+    # ================================================================ new builds from Mordecai
+    def _retry_reset(self):
+        """Auto: the cheap model's attempt is dropped and the question goes to Sonnet."""
+        if self.live["in_text"]:
+            self._text_end()
+        self.live.update(buf="", all="", said_name=False)
+
+    def _on_event(self, kind, payload):
+        if kind == "guide":
+            self._update_guide()
+            self.note(f"Guide saved: {payload.get('title') or self.session.guide_title()} (Paste guide shows it).")
+        elif kind == "profile":
+            self._profile_card(payload)
+
+    def _profile_card(self, prof):
+        """"Use <title> in Gear Scout?" with Use it / Not now. Nothing is written or switched before Use it."""
+        tk, C, F = self.tk, self.C, self.F
+        import build_profiles as BP
+        if self.live["in_text"]:
+            self._text_end()
+        if self.live.get("all", "").strip():           # keep the transcript in the order it was shown
+            self.session.transcript.append(("m", self.live["all"].strip()))
+            self.live["all"] = ""
+        card = tk.Frame(self.T, bg=C["inset"], highlightthickness=1, highlightbackground=C["gold"], padx=12, pady=9)
+        tk.Label(card, text=f"Use {prof['title']} in Gear Scout?", bg=C["inset"], fg=C["head"],
+                 font=(F["body"][0], F["body"][1], "bold"), anchor="w").pack(fill="x")
+        tk.Label(card, text="This switches your gear checks to it.", bg=C["inset"], fg=C["text"], font=F["body"],
+                 anchor="w").pack(fill="x")
+        tk.Label(card, text=BP.describe(prof), bg=C["inset"], fg=C["dim"], font=F["small"], anchor="w",
+                 justify="left", wraplength=420).pack(fill="x", pady=(2, 6))
+        row = tk.Frame(card, bg=C["inset"]); row.pack(fill="x")
+        state = {"done": False}
+        msg = tk.Label(card, text="", bg=C["inset"], fg=C["dim"], font=F["small"], anchor="w", justify="left",
+                       wraplength=420)
+
+        def finish(text):
+            state["done"] = True
+            for w in row.winfo_children():
+                w.destroy()
+            msg.config(text=text)
+            msg.pack(fill="x", pady=(4, 0))
+            self.session.transcript.append(("note", text))
+
+        def use():
+            if state["done"] or self.busy:
+                return
+            self.use_profile(prof, finish)
+
+        def later():
+            if not state["done"]:
+                finish(f"Not now. Gear checks stay on {self.G.PROF['title']}. Ask Mordecai if you change your mind.")
+        self.ctx["button"](row, "Use it", use, padx=(0, 6))
+        self.ctx["button"](row, "Not now", later)
+        self._w(lambda T: (T.window_create("end", window=card, padx=12, pady=4), T.insert("end", "\n"),
+                           T.mark_set("livestart", "end-1c")))
+        self.session.transcript.append(("note", f"Mordecai proposed a build for Gear Scout: {prof['title']}."))
+        self.cards.append({"frame": card, "profile": prof, "use": use, "later": later})
+        self._scroll_end()
+        return card
+
+    def _scroll_end(self):
+        """see("end") misjudges heights once a card sits in the text: scroll again after it is drawn."""
+        if self.cards:
+            self.root.after(60, lambda: self.T.yview_moveto(1.0))
+
+    def use_profile(self, prof, finish=None, ask=None):
+        """The player clicked Use it: ask about the gear save, write custom_builds/<id>.json, switch, restart."""
+        from tkinter import messagebox
+        old = self.G.PROF["title"]
+        ask = ask or (lambda: messagebox.askyesnocancel(
+            "Gear Scout", f"Switch to {prof['title']}?\n\nYes: set your {old} gear aside (recommended). It comes back "
+            "when you switch back.\nNo: keep your current save (armor, jewelry and resistances).\n\n"
+            "Gear Scout restarts after you switch.", parent=self.root))
+        choice = ask()
+        if choice is None:
+            return None
+        try:
+            saved = M.adopt_profile(self.app_dir, prof)
+        except Exception as e:
+            self.note(f"Couldn't save that build ({e}).", "err")
+            return None
+        if finish:
+            finish(f"Switching to {saved['title']}. Gear Scout restarts.")
+        try:
+            self.session.save()
+        except OSError:
+            pass
+        switch = self.ctx.get("switch_build")
+        if switch:
+            switch(saved["id"], bool(choice))
+        else:
+            self.note("Saved. Pick it with Change build... (top right).")
+        return saved
 
     # ================================================================ from the app
     def show(self):

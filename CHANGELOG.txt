@@ -1,3 +1,7 @@
+- New builds without waiting for an update: ask Mordecai for a build (it asks a few questions, offers 2-3 builds, saves the full guide) or paste a guide's link in the chat. It then offers the build to Gear Scout; press "Use it" and gear checks, crafting and trade searches score for it. Nothing changes until you press it.
+- "New build..." in Change build lets you make one yourself (class, how it plays, damage type, defense, weapons). Builds you add are listed after the shipped ones and can be deleted there. They live in the custom_builds folder, which updates never touch.
+- Gear Scout now scores melee, minion, aura and damage-over-time builds of any element, not only the three shipped builds (first-pass weights; ask Mordecai if a call looks off).
+- Mordecai's model is now "Auto" by default: Haiku answers item questions and quick lookups, Sonnet plans builds, trees and crafting. A pick of Opus, Sonnet or Haiku in the Model menu stays fixed. The status line shows which model answered last.
 - Mordecai costs less: model picker in the Mordecai tab (Sonnet 5.5 is the new default; Opus 5.5 and Haiku 5.5 available), its cache lasts an hour between questions, and your character details are not resent when nothing changed.
 - Text size (A- / A+) and text color settings in the top bar; text is larger by default.
 - "Stay on top" is now a switch and starts off, so other windows can cover Gear Scout.

@@ -6,12 +6,14 @@ INSTALL (first time only)
 3. Double-click Start_Gear_Scout.bat and pick "ED Contagion Lich" in the window that opens.
    Your choice is stored in profile.json. To switch later, click "Change build..." at
    the top right, next to the version number.
+   Another build? Ask Mordecai for one and press "Use it", or use "New build..." in
+   Change build. Builds you add live in the custom_builds folder (never updated over).
 4. Optional: double-click Create_Desktop_Shortcut.bat for a Gear Scout icon on your desktop.
 
 UPDATES
 The button at the top right says "Update available (x.y.z)" when there is a new version.
 Click it, read what's new, press Yes. Gear Scout updates itself and restarts.
-Your saved gear, recent checks, prices, build choice and item pictures are never touched.
+Your saved gear, recent checks, prices, build choice, builds you added and item pictures are never touched.
 If anything goes wrong, nothing is changed. Old files are kept in .update_backup.
 
 START

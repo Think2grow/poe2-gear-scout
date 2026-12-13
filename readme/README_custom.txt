@@ -11,7 +11,7 @@ INSTALL (first time only)
 UPDATES
 The button at the top right says "Update available (x.y.z)" when there is a new version.
 Click it, read what's new, press Yes. Gear Scout updates itself and restarts.
-Your saved gear, recent checks, prices, build choice and item pictures are never touched.
+Your saved gear, recent checks, prices, build choice, builds you added and item pictures are never touched.
 If anything goes wrong, nothing is changed. Old files are kept in .update_backup.
 
 START
