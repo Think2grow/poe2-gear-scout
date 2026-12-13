@@ -34,23 +34,21 @@ def _load_profile():
 
 BUILD = _load_profile()
 APP_VERSION = 10
-PROFILES = {
-    "deadeye": {"title": "Lightning Arrow Deadeye", "weapon": "Bow", "offhand": "Quiver",
-                "es_weight": 0.0, "dead": ["critical", "leech", "spell", "minion"],
-                "uses": "a bow and a quiver"},
-    "lich": {"title": "ED Contagion Lich", "weapon": "Weapon", "offhand": "Off hand", "elem": "chaos",
-             "offhand_type": "focus", "es_weight": 1.0, "dead": ["to attacks", "attack speed", "accuracy", "projectile",
-                                        "critical", "leech", "physical damage"],
-             "uses": "a wand (or staff) and a focus"},
-    "arc": {"title": "Arc Sorceress", "weapon": "Weapon", "offhand": "Off hand", "elem": "lightning",
-            "offhand_type": "focus", "es_weight": 1.0, "dead": ["to attacks", "attack speed", "accuracy", "projectile",
-                                       "leech", "physical damage", "chaos spell", "chaos damage",
-                                       "minion"],
-            "uses": "a wand (or staff) and a focus"},
-}
 
-PROF = PROFILES.get(BUILD, PROFILES["deadeye"])
-CASTER = BUILD in ("lich", "arc")
+# What this build scores for comes from its profile (build_profiles.py): the three shipped builds,
+# or a custom build from custom_builds/<id>.json. K holds the engine's knobs for it.
+import build_profiles
+PROFILE = build_profiles.get(APP_DIR, BUILD) or build_profiles.BUILTINS[build_profiles.DEFAULT_BUILD]
+BUILD = PROFILE["id"]
+K = build_profiles.knobs(PROFILE)
+PROF = {"title": K["title"], "weapon": K["weapon_slot"], "offhand": K["offhand_slot"], "es_weight": K["es_weight"],
+        "dead": K["dead"], "uses": K["uses"]}
+if K["element"] and not K["attack"]:
+    PROF["elem"] = K["element"]
+if "sceptres" in K["wrong_offhand"]:
+    PROF["offhand_type"] = "focus"
+CASTER = K["caster"]          # spell and DoT builds (spell-scoped mods, mana, spell area)
+ATTACKER = K["attack"]        # bow / melee attack builds (weapon damage is the item's own numbers)
 ELEM = PROF.get("elem", "")
 
 ELEMENTS = ["Fire", "Cold", "Lightning", "Chaos"]
@@ -67,23 +65,17 @@ DEAD_STAT_WORDS = PROF["dead"]
 # Recent checks and never saved as equipped.
 GEAR_COMMON = {"helmets": "Helmet", "body armours": "Body Armour", "gloves": "Gloves", "boots": "Boots",
                "belts": "Belt", "rings": "Ring", "amulets": "Amulet", "charms": "Charm"}
-GEAR_WEAPONS = {
-    "deadeye": {"bows": "Bow", "quivers": "Quiver"},           # the quiver is the Deadeye's off hand
-    "lich": {"wands": "Weapon", "staves": "Weapon", "foci": "Off hand", "sceptres": "Off hand",
-             "shields": "Off hand"},
-    "arc": {"wands": "Weapon", "staves": "Weapon", "foci": "Off hand", "sceptres": "Off hand",
-            "shields": "Off hand"},
-}
-SLOT_BY_CLASS = dict(GEAR_COMMON, **GEAR_WEAPONS.get(BUILD, GEAR_WEAPONS["deadeye"]))
+GEAR_WEAPONS = K["gear_weapons"]     # weapon / off-hand item classes from the profile -> slot
+SLOT_BY_CLASS = dict(GEAR_COMMON, **GEAR_WEAPONS)
 NOT_GEAR = "Not used"     # slot given to everything this build doesn't wear
-ARMOUR_CLASSES = ("helmets", "body armours", "gloves", "boots", "shields", "foci")   # % defence mods are local
+ARMOUR_CLASSES = ("helmets", "body armours", "gloves", "boots", "shields", "foci", "bucklers")   # % defence mods are local
 
 
 def not_gear_reason(cls):
     """Why an item class isn't scored for this build (one short sentence)."""
     c = (cls or "").lower()
-    if c == "crossbows" and BUILD == "deadeye":
-        return "Lightning Arrow needs a bow."
+    if c in K["not_gear_notes"]:
+        return K["not_gear_notes"][c]
     if c in ("bows", "crossbows", "quivers", "wands", "staves", "quarterstaves", "spears", "sceptres", "foci",
              "shields", "bucklers", "talismans", "traps") or "mace" in c or "sword" in c or "axe" in c \
             or "claw" in c or "dagger" in c or "flail" in c:
@@ -110,7 +102,7 @@ WRONG_OFFHAND_NOTE = (f"Wrong item type: {PROF['title']} uses a focus in the off
 
 def is_wrong_offhand(item):
     """True for a sceptre when this build wants a focus in the off hand."""
-    return bool(item and PROF.get("offhand_type") == "focus" and item.get("class", "").lower() == "sceptres")
+    return bool(item and item.get("class", "").lower() in K["wrong_offhand"])
 
 
 RANGE_RE = re.compile(r"\((-?[\d.]+)-(-?[\d.]+)\)")
@@ -247,23 +239,18 @@ ENEMY_PREFIX = ("enemies ", "your enemies")
 COND_CREDIT = 0.3
 COND_RE = re.compile(r"\s+(?:when|while|during|if|recently|against|with spells that|with skills that|"
                      r"per \d+|for each)\b.*$")
-COND_ZERO = {
-    "all": ("melee weapon", "cost life", "costs life", "holding a shield", "with a shield", "raised shield",
-            "dual wielding", "unarmed", "blocked", "blocking", "rage", "readied", "ready stance", "buried blades",
-            "grenade", "crossbow", "totem", "broken armour", "armour break"),
-    "deadeye": ("infusion", "full energy shield", "spell"),
-    "lich": ("companion", "marked"),
-    "arc": ("companion", "marked"),
-}
-COND_FULL = {"lich": ("while you have energy shield",), "arc": ("while you have energy shield",)}
+# Condition words that zero a line for this build (the profile drops the ones its own setup meets,
+# e.g. "while holding a shield" for a shield build) and conditions that are always met (ES builds).
+COND_ZERO = K["cond_zero_all"] + K["cond_zero"]
+COND_FULL = K["cond_full"]
 
 
 def _condition_factor(cond):
     """Share of a conditional line's value that counts for this build."""
     c = cond.lower()
-    if any(w in c for w in COND_FULL.get(BUILD, ())):
+    if any(w in c for w in COND_FULL):
         return 1.0
-    if any(w in c for w in COND_ZERO["all"] + COND_ZERO.get(BUILD, ())):
+    if any(w in c for w in COND_ZERO):
         return 0.0
     return COND_CREDIT
 
@@ -294,9 +281,9 @@ def _extra_line(m):
     Only counts when the build's damage is that kind (Lightning Arrow and Arc are lightning hits)."""
     who, v, source, kind, scope = m.group(1) or "", float(m.group(2)), (m.group(3) or "").strip(), m.group(4), m.group(5) or ""
     scope = scope or ("spells" if who.startswith("spell") else "attacks" if who.startswith("attack") else "")
-    if (scope == "spells" and not CASTER) or (scope == "attacks" and CASTER):
+    if scope and scope != K["hit_scope"]:
         return []
-    if source not in ("", "elemental", "lightning"):
+    if source not in K["extra_from"]:
         return []
     key = "extra_lightning" if kind in ("lightning", "elemental") else "extra_chaos" if kind == "chaos" else "extra_other"
     return [(key, v)]
@@ -415,7 +402,59 @@ STAT_PATTERNS = [
     (r"^spell skills have (\d+(?:\.\d+)?)% increased area of effect$", "aoe_spell"),
     (r"^(\d+(?:\.\d+)?)% increased area of effect (?:for attacks|of attacks)$", "aoe_attack"),
 ]
+
+# Custom builds also read these (the shipped builds keep exactly the list above, so they score as
+# they always did). They cover other elements, melee, ailments, minions and auras.
+_E = {"physical": "phys", "fire": "fire", "cold": "cold", "chaos": "chaos", "lightning": "light"}
+_AIL = {"ignite": "ignite", "ignites": "ignite", "bleeding": "bleeding", "bleed": "bleeding", "poison": "poison",
+        "chill": "chill", "freeze": "chill", "shock": "shock"}
+EXTENDED_PATTERNS = [
+    (r"^(\d+(?:\.\d+)?)% increased (fire|cold|physical) damage$",
+     lambda m: [(build_profiles.ELEM_DMG_KEY[m.group(2)], float(m.group(1)))]),
+    (r"^\+?(\d+) to level of all (fire|cold|physical) spell skills$",
+     lambda m: [(build_profiles.ELEM_LEVEL_KEY[m.group(2)], float(m.group(1)))]),
+    (r"^\+?(\d+) to level of all melee skills$", "melee_levels"),
+    (r"^\+?(\d+) to level of all minion skills$", "minion_levels"),
+    (r"^\+?(\d+) to level of all (?:aura|herald|persistent) skills$", "aura_levels"),
+    (r"^adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (fire|cold|physical|chaos) damage to spells$",
+     lambda m: [("spell_flat_" + m.group(3), (float(m.group(1)) + float(m.group(2))) / 2)]),
+    (r"^damage penetrates (\d+(?:\.\d+)?)% (fire|cold|chaos) resistance$",
+     lambda m: [(m.group(2) + "_pen", float(m.group(1)))]),
+    (r"^(\d+(?:\.\d+)?)% increased melee damage$", "melee_dmg"),
+    (r"^(\d+(?:\.\d+)?)% increased damage with (crossbows|maces|spears|quarterstaves|daggers|claws|flails|swords|"
+     r"axes|talismans)$", lambda m: [("wdmg_" + m.group(2), float(m.group(1)))]),
+    (r"^(\d+(?:\.\d+)?)% increased critical hit chance for attacks$", "attack_crit"),
+    (r"^(\d+(?:\.\d+)?)% increased (?:magnitude of )?(ignite|bleeding|poison|chill|freeze)s?(?: you inflict)?"
+     r"(?: magnitude)?$", lambda m: [("ail_mag_" + _AIL[m.group(2)], float(m.group(1)))]),
+    (r"^(\d+(?:\.\d+)?)% increased (burning|bleeding|poison) damage$",
+     lambda m: [("ail_mag_" + {"burning": "ignite"}.get(m.group(2), m.group(2)), float(m.group(1)))]),
+    (r"^(\d+(?:\.\d+)?)% (?:increased )?chance to (ignite|poison|inflict bleeding|freeze|chill)(?: on hit)?$",
+     lambda m: [("ail_chance_" + _AIL[m.group(2).split()[-1]], float(m.group(1)))]),
+    (r"^(\d+(?:\.\d+)?)% increased minion damage$", "minion_dmg"),
+    (r"^(\d+(?:\.\d+)?)% increased (?:effect of (?:your )?(?:non-curse )?auras?(?: from your skills)?|"
+     r"aura magnitudes|magnitude of (?:your )?auras?|aura effect)$", "aura_effect"),
+    (r"^(\d+(?:\.\d+)?)% increased reservation efficiency(?: of (?:skills|herald skills|aura skills|"
+     r"persistent skills|minion skills))?$", "reservation"),
+    (r"^(\d+(?:\.\d+)?)% increased presence (?:area of effect|radius)$", "presence"),
+]
+# Lines about your minions or allies: scored only for minion and aura builds.
+ALLY_PATTERNS = [
+    (r"^(?:your )?minions deal (\d+(?:\.\d+)?)% increased damage$", "minion_dmg"),
+    (r"^(?:your )?minions have (\d+(?:\.\d+)?)% increased (?:attack and cast|attack|cast) speed$", "minion_speed"),
+    (r"^(?:your )?minions have (\d+(?:\.\d+)?)% increased maximum life$", "minion_life"),
+    (r"^(?:your )?minions have \+?(\d+(?:\.\d+)?)% to all (?:elemental )?resistances$", "minion_res"),
+    (r"^(?:your )?minions have (\d+(?:\.\d+)?)% increased critical hit chance$", "minion_crit"),
+    (r"^(?:your )?minions have \+?(\d+(?:\.\d+)?)% to critical damage bonus$", "minion_crit_bonus"),
+    (r"^allies in your presence deal (\d+(?:\.\d+)?)% increased damage$", "ally_dmg"),
+    (r"^allies in your presence have (\d+(?:\.\d+)?)% increased (?:attack|cast|attack and cast) speed$",
+     "ally_speed"),
+    (r"^allies in your presence have \+?(\d+(?:\.\d+)?)% to all (?:elemental )?resistances$", "ally_res"),
+]
+if K["extended"]:
+    STAT_PATTERNS += EXTENDED_PATTERNS
 STAT_PATTERNS = [(re.compile(p), k) for p, k in STAT_PATTERNS]
+ALLY_PATTERNS = [(re.compile(p), k) for p, k in ALLY_PATTERNS] if K["archetype"] in ("minion", "aura") else []
+KEY_STAT_WORDS = tuple(K["key_stats"])
 
 # Enemy debuffs you apply that raise your own damage; matched before the "enemies ..." prefix skip.
 ENEMY_DEBUFFS = [
@@ -464,6 +503,13 @@ def stats_from_mods(mods):
                     st["why"][key] = "applies to enemies, not your own stats"
         if hit:
             continue
+        for rx, k in ALLY_PATTERNS:                     # minion and aura builds only
+            mm = rx.match(low)
+            if mm:
+                add(k, float(mm.group(1))); hit = True
+                break
+        if hit:
+            continue
         if low.startswith(ALLY_PREFIX):
             st["why"][key] = ("applies to enemies, not your own stats" if low.startswith(ENEMY_PREFIX)
                               else "buffs allies or minions, not you")
@@ -488,6 +534,8 @@ def stats_from_mods(mods):
             for kk, v in pairs:
                 add(kk, v * factor)
             break
+        if KEY_STAT_WORDS and not touched and nums and any(w in low for w in KEY_STAT_WORDS):
+            add("key_stat", nums[0] * factor)          # a custom build's own key stat words
         if cm and touched:
             st["why"][key] = f"conditional: counted at {int(factor * 100)}%"
         if any(w in low for w in DEAD_STAT_WORDS):
@@ -515,11 +563,20 @@ def _sum_stats(stats_list):
 
 
 def weapon_score(item):
-    return bow_score(item) if BUILD == "deadeye" else caster_mult(item) * 100
+    return bow_score(item) if ATTACKER else caster_mult(item) * 100
 
 
 def is_two_handed(item):
-    return item and item["class"].lower() in ("staves", "bows", "crossbows")
+    return item and item["class"].lower() in build_profiles.TWO_HANDED
+
+
+def blocks_offhand(item):
+    """A two-handed weapon empties the off hand (a bow still takes a quiver)."""
+    return bool(is_two_handed(item)) and not (item["class"].lower() == "bows" and "quivers" in K["offhand_classes"])
+
+
+def two_hand_name(item):
+    return "staff" if item["class"].lower() == "staves" else "two-handed weapon"
 
 
 # ----------------------------------------------------------------- state
@@ -627,8 +684,8 @@ def load_state(path=SAVE_FILE):
         if k not in base and k not in ("equipped", "history", "act", "panel", "pob", "geometry", "ui_version"):
             base[k] = v
     eq = base["equipped"]
-    w = parse_item(eq["Weapon"]) if CASTER and eq.get("Weapon") else None
-    if w and w["class"].lower() == "sceptres":
+    w = parse_item(eq["Weapon"]) if eq.get("Weapon") and PROF["weapon"] == "Weapon" else None
+    if w and w["class"].lower() == "sceptres" and SLOT_BY_CLASS.get("sceptres") == PROF["offhand"]:
         if not eq.get("Off hand"):
             eq["Off hand"] = eq["Weapon"]
         del eq["Weapon"]          # older version put sceptres in the weapon slot
@@ -675,10 +732,8 @@ def set_panel(state, res, act):
 # The value of "% increased maximum Life" and the life-vs-energy-shield weighting depend on the
 # character. Path of Building's PlayerStat numbers are used when a build was imported; otherwise
 # these defaults (a typical character for the build).
-CHAR_DEFAULTS = {"deadeye": {"Life": 1500.0, "EnergyShield": 0.0, "Mana": 300.0},
-                 "lich": {"Life": 1500.0, "EnergyShield": 2000.0, "Mana": 1000.0},
-                 "arc": {"Life": 1500.0, "EnergyShield": 2000.0, "Mana": 1500.0}}
-CHAR = dict(CHAR_DEFAULTS.get(BUILD, CHAR_DEFAULTS["deadeye"]), from_pob=False)
+CHAR_DEFAULTS = K["char_defaults"]      # from the profile's archetype and defense
+CHAR = dict(CHAR_DEFAULTS, from_pob=False)
 ES_SHARE_FOR_ES = 0.25   # PoB says ES is at least this share of life + ES: ES counts like life
 LOW_LIFE_SHARE = 0.85    # ES this share or more: low life build, life on gear counts a quarter
 
@@ -706,7 +761,7 @@ def _pob_stats(state):
 
 def set_char(state):
     """Point the value model at this character (PoB numbers when imported, else defaults)."""
-    d = CHAR_DEFAULTS.get(BUILD, CHAR_DEFAULTS["deadeye"])
+    d = CHAR_DEFAULTS
     st = _pob_stats(state) or {}
     CHAR.update({k: (st.get(k) if st.get(k) is not None else d[k]) for k in d})
     CHAR["from_pob"] = bool(st)
@@ -1136,12 +1191,13 @@ def unidentified_unique_note(item):
 DMG_PTS = 3.0            # per 1% more total damage  (10% more damage ~ 29 points ~ 29 life)
 W_LIFE = 1.0             # per life; set_char: 0 for CI (life is 1), a quarter for low life
 W_ES = PROF["es_weight"] # per energy shield; set_char raises it to 1 when PoB shows an ES character
-W_ARMOUR = 0.02          # 100 armour ~ 2 life
-W_EVASION = 0.03 if BUILD == "deadeye" else 0.02
+W_ARMOUR = K["w_armour"]     # 100 armour ~ 2 life (3 for armour builds)
+W_EVASION = K["w_evasion"]   # 100 evasion ~ 2 life (3 for evasion builds)
 W_DEFLECT = 0.02         # per deflection rating ("Gain Deflection Rating equal to X% of Evasion Rating")
 W_MOVE = 3.0             # per 1% movement speed (boots)
-W_SPIRIT = 0.2 if CASTER else 0.1
-W_MANA = 0.1 if BUILD == "lich" else 0.05    # the Lich is mana-hungry
+W_SPIRIT = K["w_spirit"]     # casters 0.2, attacks 0.1; minion / aura builds much more
+W_MANA = K["w_mana"]         # DoT casters (the Lich) are mana-hungry
+DEF_SCALE = K["def_scale"]   # aura builds weigh life, ES, defences and resistances x1.5
 W_ATTR = 0.3             # attributes mostly matter for gem/gear requirements
 W_CHARM_SLOT = 15.0
 RES_UNDER = 5.0          # per 1% resistance up to the target (being under target hurts)
@@ -1151,20 +1207,9 @@ RES_CAP = 75.0           # "+X% to Maximum <element> Resistance" raises this
 UP_PTS = 12.0            # +12 points or more = UPGRADE, -12 or less = NOT AN UPGRADE
 
 # Small direct credits: stat -> (points per 1 of the stat, which weight it follows).
-MISC_W = {
-    "life_regen": (0.5, "life"),          # per life regenerated per second
-    "life_regen_pct": (0.1, "life"),
-    "recoup_life": (1.0, "life"),         # per 1% of damage taken recouped
-    "recoup_es": (0.5, "es"),
-    "es_recharge": (0.5, "es"),           # per 1% faster ES recharge
-    "mana_regen": (0.2 if CASTER else 0.05, None),
-    "aoe": (0.3, None),                   # per 1% area of effect (clear speed)
-    "aoe_spell": (0.3 if CASTER else 0.0, None),
-    "aoe_attack": (0.0 if CASTER else 0.3, None),
-    "pierce": (0.0 if CASTER else 0.1, None),    # per 1% chance to pierce (clear speed)
-    "chain": (0.0 if CASTER else 0.15, None),    # per 1% chance to chain
-    "deflect_pct": (0.0 if CASTER else 0.3, None),
-}
+# life_regen 0.5 per life/s, recoup 1.0 per 1%, es_recharge 0.5 per 1%, aoe 0.3 per 1% (clear speed),
+# pierce 0.1 / chain 0.15 per 1% for projectile attacks ... see build_profiles.knobs.
+MISC_W = K["misc_w"]
 
 # Deadeye (Lightning Arrow) damage model
 BASE_INC = 100.0         # % increased damage you already have from the tree (dilutes gear "increased")
@@ -1203,10 +1248,17 @@ def hit_chance(acc):
     return min(1.0, 1.25 * acc / (acc + ENEMY_EVA)) if acc > 0 else 0.0
 
 
+def _wsum(g, pairs):
+    """Sum of stats with weights: [(key, weight)]."""
+    return sum(g(k) * w for k, w in pairs)
+
+
 def attack_damage(items):
-    """Deadeye: average hit x attacks per second, from the whole set of gear."""
+    """Attack builds (the Deadeye's Lightning Arrow; custom bow / crossbow / melee builds): average hit
+    x attacks per second, from the whole set of gear. The weapon's own damage and speed are its numbers."""
+    m = K["model"]
     items = [i for i in items if i]
-    bow = next((i for i in items if i["slot"] == "Bow"), None)
+    bow = next((i for i in items if i["slot"] == PROF["weapon"]), None)
     if bow:
         p = bow["props"]
         hit = avg_range(p.get("Physical Damage", ""))
@@ -1221,70 +1273,102 @@ def attack_damage(items):
     g = lambda k: t.get(k, 0.0)
     flat = sum(i["stats"]["flat_attack"] for i in items if i is not bow)    # the bow's own adds/speed
     speed = sum(i["stats"]["attack_speed"] for i in items if i is not bow) + g("skill_speed")  # are local
-    inc = sum(g(k) for k in ("ele_attack", "ele_dmg", "lightning_dmg", "proj_dmg", "attack_dmg", "bow_dmg", "dmg_all"))
-    levels = g("proj_levels") + g("attack_levels") + g("all_levels")
-    extra = g("extra_lightning") + g("extra_other") + g("extra_chaos")
-    pen = g("ele_pen") + g("light_pen") + g("wpn_light_pen")
+    inc = _wsum(g, m["inc"])
+    if bow and K["extended"]:
+        inc -= bow["stats"].get("phys_dmg", 0.0)        # a weapon's "increased Physical Damage" is local
+    levels = sum(g(k) for k in m["levels"])
+    extra = _wsum(g, m["extra"])
+    pen = _wsum(g, m["pen"])
     acc = BASE_ACC * (1 + g("acc_pct") / 100) + g("accuracy")
     mark = 1 + MARK_UPTIME * (MARK_BASE_MORE * (1 + g("mark_effect") / 100 + MARK_LEVEL_EFFECT * g("mark_levels"))
-                              + g("mark_taken") / 100)
-    return ((hit + flat) * aps * (1 + speed / 100) * (1 + inc / (100 + BASE_INC))
-            * (1 + PROJ_LEVEL_MORE) ** levels * (1 + extra / 100) * (100 - ENEMY_RES + pen) / (100 - ENEMY_RES)
-            * hit_chance(acc) * (1 + EXTRA_PROJ_MORE * g("extra_proj") / 100) * mark)
+                              + g("mark_taken") / 100) if m["mark"] else 1.0
+    dmg = ((hit + flat) * aps * (1 + speed / 100) * (1 + inc / (100 + BASE_INC))
+           * (1 + PROJ_LEVEL_MORE) ** levels * (1 + extra / 100) * (100 - ENEMY_RES + pen) / (100 - ENEMY_RES)
+           * hit_chance(acc) * (1 + EXTRA_PROJ_MORE * g("extra_proj") / 100) * mark)
+    if m["crit"]:
+        base = avg_range((bow or {}).get("props", {}).get("Critical Hit Chance", "")) or ATTACK_BASE_CRIT
+        dmg *= crit_mult(g, base=base, inc_keys=("crit_chance", "attack_crit"), inc_base=ATTACK_CRIT_INC_BASE)
+    return dmg
 
 
-def crit_mult(g):
-    """Arc: average damage multiplier from critical hits."""
-    chance = min(100.0, (SPELL_BASE_CRIT + g("spell_base_crit"))
-                 * (1 + (CRIT_INC_BASE + g("spell_crit") + g("crit_chance")) / 100)) / 100
+def crit_mult(g, base=None, inc_keys=("spell_crit", "crit_chance"), inc_base=None):
+    """Average damage multiplier from critical hits (Arc's spells; custom spell and attack builds)."""
+    base = SPELL_BASE_CRIT + g("spell_base_crit") if base is None else base
+    inc = CRIT_INC_BASE if inc_base is None else inc_base
+    for k in inc_keys:
+        inc += g(k)
+    chance = min(100.0, base * (1 + inc / 100)) / 100
     bonus = (CRIT_BONUS_BASE + g("crit_bonus")) / 100 * (1 + (CRIT_BONUS_INC_BASE + g("crit_bonus_inc")) / 100)
     return 1 + chance * bonus
 
 
 def caster_mult(*stats_list):
-    """Damage multiplier from the given gear stats (1.0 = nothing).
-    Arc: lightning hits (levels, increased, speed, gain as extra, penetration, crit, shock).
-    Lich: chaos damage over time (levels, increased, DoT multiplier, duration, curse, wither);
-    gain-as-extra and penetration only work on hits, so they don't count."""
+    """Damage multiplier from the given gear stats (1.0 = nothing) for builds that don't attack.
+    spell (Arc): hits (levels, increased, speed, gain as extra, penetration, crit, shock).
+    dot (Lich): damage over time (levels, increased, DoT multiplier, duration, curse, wither);
+    gain-as-extra and penetration only work on hits, so they don't count.
+    minion / aura: see minion_mult and aura_mult."""
     t = _sum_stats([x["stats"] if "stats" in x else x for x in stats_list if x])
     g = lambda k: t.get(k, 0.0)
+    m = K["model"]
+    if m["kind"] == "minion":
+        return minion_mult(g)
+    if m["kind"] == "aura":
+        return aura_mult(g)
     speed = g("cast_speed") + g("skill_speed")
     more = 1 + g("spell_more") / 100
-    if ELEM == "lightning":
-        levels = g("lightning_levels") + g("spell_levels") + g("all_levels")
-        inc = g("spell_dmg") + g("lightning_dmg") + g("ele_dmg") + g("dmg_all")
-        extra = g("extra_lightning") + g("extra_other") + g("extra_chaos")
-        pen = g("ele_pen") + g("light_pen")
-        shock = 1 + SHOCK_MORE * min(1.0, SHOCK_UPTIME * (1 + g("shock_chance") / 100)) * (1 + g("shock_mag") / 100)
-        mana = g("mana") + g("mana_pct") * CHAR["Mana"] / 100
+    levels = sum(g(k) * w for k, w in zip(m["levels"], m["level_w"]))
+    inc = _wsum(g, m["inc"])
+    if m["kind"] == "spell":
+        extra = _wsum(g, m["extra"])
+        pen = _wsum(g, m["pen"])
+        shock = 1 + SHOCK_MORE * min(1.0, SHOCK_UPTIME * (1 + g("shock_chance") / 100)) * (1 + g("shock_mag") / 100) \
+            if m["shock"] else 1.0
+        mana = g("mana") + g("mana_pct") * CHAR["Mana"] / 100 if m["archmage"] else 0.0
         return ((1 + LEVEL_MORE) ** levels * (1 + inc / (100 + BASE_INC)) * (1 + speed / 100) * more
                 * (1 + extra / 100) * (100 - ENEMY_RES + pen) / (100 - ENEMY_RES)
-                * (1 + g("spell_flat_lightning") / 150) * crit_mult(g) * shock
+                * (1 + _wsum(g, m["flat"]) / 150) * crit_mult(g) * shock
                 * (1 + EXPOSURE_MORE * g("exposure") / 100) * (1 + mana * ARC_MANA_DMG))
-    levels = g("chaos_levels") + g("spell_levels") + g("all_levels")
-    inc = g("spell_dmg") + g("chaos_dmg") + g("dot_dmg") + g("dmg_all")
-    return ((1 + LEVEL_MORE) ** levels * (1 + inc / (100 + BASE_INC)) * (1 + speed * CAST_EFF_DOT / 100) * more
-            * (100 + DOT_MULTI_BASE + g("dot_multi")) / (100 + DOT_MULTI_BASE)
-            * (1 + DURATION_EFF * g("duration") / 100)
-            * (1 + CURSE_BASE_MORE * (1 + g("curse_effect") / 100))
-            * (1 + WITHER_BASE_MORE * (1 + g("wither") / 100))
-            * (1 + g("curse_chaos_res") / 100) * (1 + HINDER_UPTIME * g("hinder_chaos") / 100))
+    dmg = ((1 + LEVEL_MORE) ** levels * (1 + inc / (100 + BASE_INC)) * (1 + speed * CAST_EFF_DOT / 100) * more
+           * (100 + DOT_MULTI_BASE + g("dot_multi")) / (100 + DOT_MULTI_BASE)
+           * (1 + DURATION_EFF * g("duration") / 100)
+           * (1 + CURSE_BASE_MORE * (1 + g("curse_effect") / 100)))
+    if m["chaos_extras"]:
+        dmg = (dmg * (1 + WITHER_BASE_MORE * (1 + g("wither") / 100))
+               * (1 + g("curse_chaos_res") / 100) * (1 + HINDER_UPTIME * g("hinder_chaos") / 100))
+    for k, w in m["ail_chance"]:                         # custom DoT builds: more ignites / poisons / bleeds
+        dmg *= 1 + AIL_CHANCE_EFF * w * min(100.0, g(k)) / 100
+    return dmg
 
 
-# Stat keys each damage model reads (a mod line feeding one of these is a "damage change").
-DMG_KEYS = {
-    "deadeye": {"flat_attack", "attack_speed", "skill_speed", "ele_attack", "ele_dmg", "lightning_dmg", "proj_dmg",
-                "attack_dmg", "bow_dmg", "dmg_all", "proj_levels", "attack_levels", "all_levels", "extra_lightning",
-                "extra_other", "extra_chaos", "ele_pen", "light_pen", "wpn_light_pen", "accuracy", "acc_pct",
-                "mark_effect", "mark_levels", "mark_taken", "extra_proj"},
-    "arc": {"cast_speed", "skill_speed", "spell_more", "lightning_levels", "spell_levels", "all_levels", "spell_dmg",
-            "lightning_dmg", "ele_dmg", "dmg_all", "extra_lightning", "extra_other", "extra_chaos", "ele_pen",
-            "light_pen", "spell_flat_lightning", "spell_base_crit", "spell_crit", "crit_chance", "crit_bonus",
-            "crit_bonus_inc", "shock_chance", "shock_mag", "exposure"},
-    "lich": {"cast_speed", "skill_speed", "spell_more", "chaos_levels", "spell_levels", "all_levels", "spell_dmg",
-             "chaos_dmg", "dot_dmg", "dmg_all", "dot_multi", "duration", "curse_effect", "wither", "curse_chaos_res",
-             "hinder_chaos"},
-}.get(BUILD, set())
+# Minion model (custom builds; first-pass guesses, same point scale: 3 points per 1% more damage)
+MINION_LEVEL_MORE = 0.15   # each + minion skill level ~15% more minion damage
+MINION_BASE_INC = 150.0    # % increased minion damage already on the tree (dilutes gear)
+MINION_CRIT_W = 0.25       # minion crit chance / bonus count a quarter, as "more" damage
+def minion_mult(g):
+    return ((1 + MINION_LEVEL_MORE) ** g("minion_levels") * (1 + _wsum(g, K["model"]["inc"]) / (100 + MINION_BASE_INC))
+            * (1 + g("minion_speed") / 100)
+            * (1 + MINION_CRIT_W * (g("minion_crit") / 100 * 0.1 + g("minion_crit_bonus") / 100 * 0.1)))
+
+
+# Aura model (custom "aura bot" builds; first-pass guesses): the party's damage from your auras
+AURA_LEVEL_MORE = 0.08     # each + aura / herald / persistent skill level ~8% stronger auras
+AURA_EFFECT_EFF = 0.6      # 10% increased aura effect ~6% more party damage
+RESERVE_EFF = 0.3          # reservation efficiency: room for more auras, a third as damage
+PRESENCE_EFF = 0.1         # presence area: more allies covered, a tenth as damage
+ALLY_SPEED_EFF = 0.5       # allies' attack / cast speed counts half
+def aura_mult(g):
+    return ((1 + AURA_LEVEL_MORE) ** g("aura_levels") * (1 + AURA_EFFECT_EFF * g("aura_effect") / 100)
+            * (1 + RESERVE_EFF * g("reservation") / 100) * (1 + PRESENCE_EFF * g("presence") / 100)
+            * (1 + _wsum(g, K["model"]["inc"]) / (100 + BASE_INC)) * (1 + ALLY_SPEED_EFF * g("ally_speed") / 100))
+
+
+ATTACK_BASE_CRIT = 5.0       # custom attack builds: crit chance of a weapon without a Critical Hit Chance line
+ATTACK_CRIT_INC_BASE = 50.0  # % increased critical hit chance for attacks from the tree (first-pass guess)
+AIL_CHANCE_EFF = 0.3         # custom DoT builds: +100% chance to ignite/poison/bleed ~ 30% more (first-pass guess)
+
+# Stat keys the damage model reads (a mod line feeding one of these is a "damage change").
+DMG_KEYS = K["model"]["keys"]
 # Stat keys shown in the Now / New table (life, ES, defences, resistances ...).
 TABLE_KEYS = {"life", "life_pct", "es", "es_pct", "es_pct_g", "es_pct_x", "es_body", "ev_pct_g", "ev_pct_x",
               "ev_body", "ar_pct_g", "ar_pct_x", "ar_body", "armour", "evasion", "deflect_of_eva", "move", "spirit",
@@ -1292,7 +1376,7 @@ TABLE_KEYS = {"life", "life_pct", "es", "es_pct", "es_pct_g", "es_pct_x", "es_bo
 
 
 def build_damage(items):
-    return attack_damage(items) if BUILD == "deadeye" else caster_mult(*items)
+    return attack_damage(items) if ATTACKER else caster_mult(*items)
 
 
 def res_points(res, target, max_res=None):
@@ -1341,11 +1425,12 @@ def profile_points(pr, target):
     """Points for everything except damage (damage is compared as a ratio)."""
     wt = {"life": W_LIFE, "es": W_ES, None: 1.0}
     other = sum(pr["misc"].get(k, 0.0) * w * wt[which] for k, (w, which) in MISC_W.items())
-    return {"life": pr["life"] * W_LIFE, "es": pr["es"] * W_ES, "armour": pr["armour"] * W_ARMOUR,
-            "evasion": pr["evasion"] * W_EVASION + pr["deflect"] * W_DEFLECT, "move": pr["move"] * W_MOVE,
+    d = DEF_SCALE
+    return {"life": pr["life"] * W_LIFE * d, "es": pr["es"] * W_ES * d, "armour": pr["armour"] * W_ARMOUR * d,
+            "evasion": (pr["evasion"] * W_EVASION + pr["deflect"] * W_DEFLECT) * d, "move": pr["move"] * W_MOVE,
             "spirit": pr["spirit"] * W_SPIRIT, "mana": pr["mana"] * W_MANA,
             "attr": (pr["str"] + pr["dex"] + pr["int"]) * W_ATTR,
-            "charm": pr["charm"] * W_CHARM_SLOT, "res": res_points(pr["res"], target, pr["max_res"]),
+            "charm": pr["charm"] * W_CHARM_SLOT, "res": res_points(pr["res"], target, pr["max_res"]) * d,
             "other": other, "unique": pr.get("unique", 0.0)}
 
 
@@ -1382,9 +1467,9 @@ def trial_sets(item, state):
     s = item["slot"]
     t = dict(cur); t[s] = item
     replaced = cur.get(s)
-    if CASTER and s == PROF["weapon"] and is_two_handed(item):
+    if s == PROF["weapon"] and blocks_offhand(item):
         t[PROF["offhand"]] = None                       # a staff uses both hands
-    if CASTER and s == PROF["offhand"] and is_two_handed(cur.get(PROF["weapon"])):
+    if s == PROF["offhand"] and blocks_offhand(cur.get(PROF["weapon"])):
         t[PROF["weapon"]] = None                        # can't hold this with a staff
     out.append((s, replaced, t))
     return cur, out
@@ -1467,7 +1552,7 @@ def _line_kind(key, stats_list, slot):
         keys |= st.get("line_keys", {}).get(key, set())
         why = why or st.get("why", {}).get(key, "")
     note = f"  ({why})" if why and keys else ""
-    if keys & DMG_KEYS or (BUILD == "deadeye" and slot == PROF["weapon"] and LOCAL_WEAPON_RE.search(key)):
+    if keys & DMG_KEYS or (ATTACKER and slot == PROF["weapon"] and LOCAL_WEAPON_RE.search(key)):
         return "dmg", note                     # a bow's local damage and speed are in its own numbers
     if keys & TABLE_KEYS or any(k.startswith(("res_", "maxres_")) for k in keys):
         return "table", note
@@ -1646,12 +1731,12 @@ def evaluate(item, state):
         out.append(f"  {eq_slot} is empty in the app: Ctrl+C what you wear there, then Ctrl+X")
     elif old.get("id") == item.get("id"):
         out.append(f"  You're wearing this ({eq_slot}).")
-    if CASTER and is_two_handed(item):
-        out.append("  (a staff replaces both your weapon and off hand)")
+    if blocks_offhand(item):
+        out.append(f"  (a {two_hand_name(item)} replaces both your weapon and off hand)")
     if is_wrong_offhand(old) and not is_wrong_offhand(item):
         out.append("  (replaces your sceptre: this build wants a focus in the off hand)")
-    if CASTER and slot == PROF["offhand"] and is_two_handed(cur.get(PROF["weapon"])):
-        out.append("  (you're using a staff; this needs a one-hand weapon with it)")
+    if slot == PROF["offhand"] and blocks_offhand(cur.get(PROF["weapon"])):
+        out.append(f"  (you're using a {two_hand_name(cur[PROF['weapon']])}; this needs a one-hand weapon with it)")
     out += ["- " + w for w in warn]
     out += unidentified_unique_note(item) + unique_item_lines(item)
     if old:
@@ -1827,7 +1912,7 @@ def best_set(state):
     W, O = PROF["weapon"], PROF["offhand"]
 
     def legal(t):
-        return not (CASTER and is_two_handed(t.get(W)) and t.get(O))
+        return not (blocks_offhand(t.get(W)) and t.get(O))
 
     # Rings are picked as a pair (see best_ring_pair), never one slot at a time, so the same
     # ring can't fill both slots and a ring you already wear stays in its own slot.
@@ -1848,7 +1933,7 @@ def best_set(state):
                 if s == "Boots" and it["stats"]["move"] < min_move:
                     continue
                 trial = dict(sel); trial[s] = it
-                if CASTER and s == W and is_two_handed(it):
+                if s == W and blocks_offhand(it):
                     trial[O] = None
                 if not legal(trial):
                     continue
@@ -1857,7 +1942,7 @@ def best_set(state):
                     best_it, best_v = it, v
             if best_it is not sel[s]:
                 sel[s] = best_it; changed = True
-                if CASTER and s == W and is_two_handed(best_it):
+                if s == W and blocks_offhand(best_it):
                     sel[O] = None
         r1, r2 = best_ring_pair(sel, ring_pool, equipped, base, target)
         if r1 is not sel["Ring 1"] or r2 is not sel["Ring 2"]:
@@ -1944,7 +2029,7 @@ def best_set_lines(state):
         if s == PROF["weapon"]:
             ob = weapon_score(old) if old else 0
             nb = weapon_score(new)
-            bits.append(f"{'bow' if BUILD == 'deadeye' else 'weapon'} score {fmt(ob)} -> {fmt(nb)}")
+            bits.append(f"{'bow' if PROF['weapon'] == 'Bow' else 'weapon'} score {fmt(ob)} -> {fmt(nb)}")
         else:
             os_ = old["stats"] if old else stats_from_mods([])
             d = item_life(new["stats"]) - item_life(os_)
@@ -2664,7 +2749,7 @@ def run_gui():
             tk.Label(inner, text=it["base"], bg="#1a140d", fg=col, font=F_SMALL).pack(fill="x")
         lines = []
         if slot == PROF["weapon"]:
-            lines.append((f"{'Bow' if BUILD == 'deadeye' else 'Weapon'} score {fmt(weapon_score(it))}", C_DIM))
+            lines.append((f"{'Bow' if PROF['weapon'] == 'Bow' else 'Weapon'} score {fmt(weapon_score(it))}", C_DIM))
         lines += [(m, "#8888ff") for m in it["mods"]]
         for txt, fg in lines:
             tk.Label(inner, text=txt, bg=C_INSET, fg=fg, font=F_BODY, padx=14).pack(fill="x")
@@ -2859,10 +2944,10 @@ def run_gui():
         if not is_build_gear(it):
             show([f"- Not saving that: {not_gear_reason(it['class'])}"], it); return
         slot = charm_slot_for(it, state, which) if it["slot"] == "Charm" else equip_slot_for(it, state, which)
-        before = {k: state["equipped"].get(k) for k in (slot, "Off hand")}
+        before = {k: state["equipped"].get(k) for k in (slot, PROF["offhand"])}
         state["equipped"][slot] = it["raw"]
-        if CASTER and is_two_handed(it):
-            state["equipped"].pop("Off hand", None)
+        if blocks_offhand(it):
+            state["equipped"].pop(PROF["offhand"], None)
         undo["before"] = before
         save_state(state); refresh_all()
         show([f"+ Saved as equipped: {slot}"], it)

@@ -806,9 +806,9 @@ class Scorer:
         for s in self.slots:
             t = dict(self.cur)
             t[s] = it
-            if G.CASTER and s == G.PROF["weapon"] and G.is_two_handed(it):
+            if s == G.PROF["weapon"] and G.blocks_offhand(it):
                 t[G.PROF["offhand"]] = None
-            if G.CASTER and s == G.PROF["offhand"] and G.is_two_handed(self.cur.get(G.PROF["weapon"])):
+            if s == G.PROF["offhand"] and G.blocks_offhand(self.cur.get(G.PROF["weapon"])):
                 t[G.PROF["weapon"]] = None
             yield t
 
@@ -1604,6 +1604,18 @@ ROLLOUT_STEPS = 8          # most crafts this plans in a row
 ROLLOUT_TIME = 2.5         # seconds spent simulating (this item + a fresh base)
 PREFERRED_DEF = {"deadeye": "ev", "lich": "es", "arc": "es"}
 DEF_NAME = {"ar": "armour", "ev": "evasion", "es": "energy shield"}
+DEF_OF_PROFILE = {"life_evasion": "ev", "life_armour": "ar", "es": "es"}    # hybrids: any defence base
+
+
+def preferred_def(build=None):
+    """The defence a build wants on armour bases ("ar" / "ev" / "es"), or None for hybrid builds.
+    Shipped builds by name; a custom build from its profile's defense."""
+    if build in PREFERRED_DEF:
+        return PREFERRED_DEF[build]
+    prof = getattr(G, "PROFILE", None) if G is not None else None
+    if prof and (build is None or build == prof.get("id")):
+        return DEF_OF_PROFILE.get(prof.get("defense"))
+    return None
 
 
 def _sample(outs, rng):
@@ -1729,7 +1741,7 @@ def _base_note(base_name, ilvl):
     if b["c"] == "Sceptre" and G.PROF.get("offhand_type") == "focus":
         return (f"Base: a sceptre; {G.PROF['title']} uses a focus in the off hand (energy shield + "
                 f"spell mods), so craft on a focus instead.", "bad")
-    want = PREFERRED_DEF.get(G.BUILD)
+    want = preferred_def(G.BUILD)
     if want and any(k in p for k in ("ar", "ev", "es")):
         if want not in p:
             has = " and ".join(DEF_NAME[k] for k in ("ar", "ev", "es") if k in p)

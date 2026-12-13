@@ -366,11 +366,50 @@ SLOT_CLASS = {"Bow": ("Bows", "Bow"), "Quiver": ("Quivers", "Quiver"), "Weapon":
               "Body Armour": ("Body Armours", "Body Armour"), "Gloves": ("Gloves", "Gloves"),
               "Boots": ("Boots", "Boots"), "Belt": ("Belts", "Belt"), "Amulet": ("Amulets", "Amulet"),
               "Ring": ("Rings", "Ring"), "Ring 1": ("Rings", "Ring"), "Ring 2": ("Rings", "Ring")}
+# More weapon and off-hand classes for custom builds: item class -> (Item Class line, craft_data base
+# class or None when the crafting data has no bases for it, trade category).
+WEAPON_CLASS_INFO = {
+    "bows": ("Bows", "Bow", "weapon.bow"), "crossbows": ("Crossbows", "Crossbow", "weapon.crossbow"),
+    "wands": ("Wands", "Wand", "weapon.wand"), "staves": ("Staves", "Staff", "weapon.staff"),
+    "sceptres": ("Sceptres", "Sceptre", "weapon.sceptre"),
+    "quarterstaves": ("Quarterstaves", "Warstaff", "weapon.warstaff"),
+    "one hand maces": ("One Hand Maces", "One Hand Mace", "weapon.onemace"),
+    "two hand maces": ("Two Hand Maces", "Two Hand Mace", "weapon.twomace"),
+    "spears": ("Spears", "Spear", "weapon.spear"), "talismans": ("Talismans", "Talisman", "weapon.talisman"),
+    "daggers": ("Daggers", None, "weapon.dagger"), "claws": ("Claws", None, "weapon.claw"),
+    "flails": ("Flails", None, "weapon.flail"), "one hand swords": ("One Hand Swords", None, "weapon.onesword"),
+    "two hand swords": ("Two Hand Swords", None, "weapon.twosword"),
+    "one hand axes": ("One Hand Axes", None, "weapon.oneaxe"), "two hand axes": ("Two Hand Axes", None, "weapon.twoaxe"),
+    "quivers": ("Quivers", "Quiver", "armour.quiver"), "foci": ("Foci", "Focus", "armour.focus"),
+    "shields": ("Shields", "Shield", "armour.shield"), "bucklers": ("Bucklers", None, "armour.buckler"),
+}
+for _c, (_line, _base, _cat) in WEAPON_CLASS_INFO.items():
+    CATEGORY.setdefault(_c, _cat)
+
+
+def slot_class(G, slot):
+    """(Item Class line, craft_data base class) to search when nothing is worn in a slot. The weapon
+    and off hand follow the build's profile (its first item class there)."""
+    K = getattr(G, "K", None)
+    if K and slot in (K["weapon_slot"], K["offhand_slot"]):
+        classes = K["main_classes"] if slot == K["weapon_slot"] else K["offhand_classes"]
+        for c in classes:
+            info = WEAPON_CLASS_INFO.get(c)
+            if info and info[1]:
+                return info[0], info[1]
+        return None, None
+    return SLOT_CLASS.get(slot, (None, None))
+
+
 CLASS_LABEL = {"armour.focus": "Focus", "weapon.bow": "Bow", "armour.quiver": "Quiver", "weapon.wand": "Wand",
                "weapon.staff": "Staff", "armour.shield": "Shield", "armour.helmet": "Helmet",
                "armour.chest": "Body Armour", "armour.gloves": "Gloves", "armour.boots": "Boots",
                "accessory.belt": "Belt", "accessory.ring": "Ring", "accessory.amulet": "Amulet",
-               "weapon.sceptre": "Sceptre"}
+               "weapon.sceptre": "Sceptre", "weapon.crossbow": "Crossbow", "weapon.warstaff": "Quarterstaff",
+               "weapon.onemace": "One Hand Mace", "weapon.twomace": "Two Hand Mace", "weapon.spear": "Spear",
+               "weapon.talisman": "Talisman", "weapon.dagger": "Dagger", "weapon.claw": "Claw",
+               "weapon.flail": "Flail", "weapon.onesword": "One Hand Sword", "weapon.twosword": "Two Hand Sword",
+               "weapon.oneaxe": "One Hand Axe", "weapon.twoaxe": "Two Hand Axe", "armour.buckler": "Buckler"}
 DEF_PROP = {"es": ("es", "Energy Shield", "ES"), "ev": ("evasion", "Evasion Rating", "Evasion"),
             "ar": ("armour", "Armour", "Armour")}
 MAX_TERMS = 6            # stats in the "count" group
@@ -405,7 +444,7 @@ def _blank_item(G, cls_line, base_name, ilvl=82):
 
 
 def _default_base(C, base_class, level, build):
-    want = C.PREFERRED_DEF.get(build)
+    want = C.preferred_def(build)
     best = None
     for n, b in C.data()["bases"].items():
         if b["c"] != base_class or n.startswith(("Runeforged", "Runemastered")):
@@ -434,7 +473,7 @@ def _template(G, C, state, slot):
     else:
         worn_for_base = worn
     base_name = C.find_base(worn_for_base) if worn_for_base else None
-    cls_line, base_class = SLOT_CLASS.get(slot, (None, None))
+    cls_line, base_class = slot_class(G, slot)
     if worn_for_base and base_name:
         tmpl = worn_for_base
         cat = CATEGORY.get(worn_for_base["class"].lower())
@@ -490,7 +529,9 @@ def stat_terms(G, C, state, slot, stats, tmpl, base_name, scorer):
     blank = scorer.lines_score([])
     blank_it = C.synth(tmpl, base_name, [])
     local_def = tmpl["class"].lower() in G.ARMOUR_CLASSES
-    is_bow = tmpl["class"].lower() == "bows"
+    # an attack build's weapon: its damage is the item's own numbers (a DPS equipment filter)
+    is_bow = tmpl["class"].lower() in (("bows",) if getattr(G, "K", None) is None else
+                                       tuple(G.K["main_classes"]) if G.K["attack"] else ())
     best = {}                                   # (key, mod group) -> (mod level, amount, points)
     for m, w, est in C.pool(base_name):
         if m["l"] > cap:
@@ -687,8 +728,8 @@ def build_upgrade_plan(G, C, state, slot, stats, league):
     need = -blank + G.UP_PTS
     musts = []
 
-    # Deadeye: never trade away movement speed on boots
-    if slot == "Boots" and G.BUILD == "deadeye" and worn and worn["stats"].get("move", 0) > 0:
+    # attack builds (the Deadeye): never trade away movement speed on boots
+    if slot == "Boots" and G.K["keep_move_speed"] and worn and worn["stats"].get("move", 0) > 0:
         mv = worn["stats"]["move"]
         t = terms.pop("stat:" + MOVE_PSEUDO, None) or {"ppu": G.W_MOVE, "label": "Movement Speed"}
         musts.append({"id": MOVE_PSEUDO, "min": math.floor(mv), "label": "Movement Speed",
