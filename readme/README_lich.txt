@@ -19,7 +19,7 @@ Double-click Start_Gear_Scout.bat. A window stays on top of the game.
 (Needs Python. If the .bat says it's missing: run  winget install Python.Python.3.12  then try again.)
 
 FIRST TIME (about 2 minutes)
-1. For each item you're wearing: hover it in game, Ctrl+C, then Ctrl+V.
+1. For each item you're wearing: hover it in game, Ctrl+C, then Ctrl+X.
    Rings: use the "Ring 1" / "Ring 2" buttons so each ring goes to its own slot.
 2. Open your character panel. Type your current act and Fire / Cold / Lightning / Chaos
    resistance at the bottom, press Set.
@@ -28,13 +28,13 @@ WHILE PLAYING
 - Hover any item, Ctrl+C: Gear Scout says UPGRADE, SIDEGRADE or NOT AN UPGRADE and why.
 - Rings: a copied ring is compared with Ring 1 and Ring 2 separately (each with its own
   table and mod changes). The top line says which ring to replace, or to keep both, and
-  Ctrl+V replaces that ring. Recent checks say which ring each one beats and by how much.
-- Equip something new: Ctrl+C it, then Ctrl+V (only works while the game window is active;
-  pasting into in-game chat with Ctrl+V also triggers it).
+  Ctrl+X replaces that ring. Recent checks say which ring each one beats and by how much.
+- Equip something new: Ctrl+C it, then Ctrl+X (only works while the game window is active;
+  cutting text in the in-game chat with Ctrl+X also triggers it; Ctrl+V never does).
 - Beat an act boss: press "Act done" (applies the -10% elemental resistance penalty).
 - Hover a slot in the gear picture to inspect it. A green frame means your recent checks
   hold something better; click it to compare.
-- Charms: save your belt first (it sets how many charm slots you have), then Ctrl+C / Ctrl+V
+- Charms: save your belt first (it sets how many charm slots you have), then Ctrl+C / Ctrl+X
   each charm. A charm with the same trigger replaces the old one. Right-click any slot in
   the gear picture to unequip it (or to find an upgrade for it on trade).
 - "Clear all" wipes saved gear, recent checks and resistances (asks first).
@@ -122,7 +122,7 @@ what to take next on the passive tree. It answers one step at a time.
   is never shown again. "Disconnect" (top right of the tab) deletes it.
 - Ask: type and press Enter (Shift+Enter for a new line). Stop ends an answer early.
 - Items: Ctrl+C an item in game, then press "Ask about last copied item", or paste the item
-  into your question with Ctrl+V. Mordecai scores it against what you wear.
+  into your question with Ctrl+X. Mordecai scores it against what you wear.
 - Passive tree: import your PoB build in the Gear tab (or press Re-import after you change your
   tree) so Mordecai sees exactly which passives you have and can count the points to the next
   notable. Without it, tell Mordecai your class, level and where you are on the tree.

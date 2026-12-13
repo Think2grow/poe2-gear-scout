@@ -19,7 +19,7 @@ Double-click Start_Gear_Scout.bat. A small window stays on top of the game.
 (Needs Python. If the .bat says it's missing: run  winget install Python.Python.3.12  then try again.)
 
 FIRST TIME (about 2 minutes)
-1. For each item you're wearing: hover it in game, Ctrl+C, then Ctrl+V.
+1. For each item you're wearing: hover it in game, Ctrl+C, then Ctrl+X.
    Rings: use the "Ring 1" / "Ring 2" buttons instead so each ring goes to its own slot.
 2. Open your character panel. Type your current act and Fire / Cold / Lightning / Chaos
    resistance into the bottom row, click Set.
@@ -37,16 +37,16 @@ THE WINDOW
   or use "Remove from history" for the item shown on the left. "Clear history" empties the list.
 
 HOTKEY
-Ctrl+V saves the last copied item as equipped, but only while the Path of Exile 2 window
-is active, so Ctrl+V in other programs is ignored. Note: pasting into the in-game chat
-with Ctrl+V also triggers it. The button does the same thing.
+Ctrl+X saves the last copied item as equipped, but only while the Path of Exile 2 window
+is active, so Ctrl+X in other programs is ignored. Note: cutting text in the in-game chat
+with Ctrl+X also triggers it. Pasting with Ctrl+V never does. The button does the same thing.
 
 WHILE PLAYING
 - Hover any item, Ctrl+C: the window says UPGRADE, SIDEGRADE or NOT AN UPGRADE and why.
 - Rings: a copied ring is compared with Ring 1 and Ring 2 separately (each with its own
   table and mod changes). The top line says which ring to replace, or to keep both, and
-  Ctrl+V replaces that ring. Recent checks say which ring each one beats and by how much.
-- Equip something new: Ctrl+C it, then Ctrl+V. Totals update by themselves.
+  Ctrl+X replaces that ring. Recent checks say which ring each one beats and by how much.
+- Equip something new: Ctrl+C it, then Ctrl+X. Totals update by themselves.
 - Finish an act: click "Act done" (applies the -10% elemental resistance penalty).
 - "Clear all" wipes saved gear, recent checks and resistance numbers (asks first).
 - The window rearranges itself: wide = three columns, half screen = gear on top with
@@ -67,7 +67,7 @@ Everything is turned into "points" (1 point ~ 1 maximum life):
 - An upgrade becomes a SIDEGRADE (with a warning) if it drops fire, cold or lightning
   below the target, loses movement speed on boots, or loses charm slots.
 - Rings are checked against Ring 1 and Ring 2 separately; it tells you which to replace.
-  Ctrl+V on a ring replaces the one that gains the most.
+  Ctrl+X on a ring replaces the one that gains the most.
 - The item check shows a full table (damage, life, defenses, resistances, attributes)
   plus the points breakdown, then every mod that changed.
 - Crossbows: always no. Crit and leech are flagged as useless for this build.
@@ -134,7 +134,7 @@ what to take next on the passive tree. It answers one step at a time.
   is never shown again. "Disconnect" (top right of the tab) deletes it.
 - Ask: type and press Enter (Shift+Enter for a new line). Stop ends an answer early.
 - Items: Ctrl+C an item in game, then press "Ask about last copied item", or paste the item
-  into your question with Ctrl+V. Mordecai scores it against what you wear.
+  into your question with Ctrl+X. Mordecai scores it against what you wear.
 - Passive tree: import your PoB build in the Gear tab (or press Re-import after you change your
   tree) so Mordecai sees exactly which passives you have and can count the points to the next
   notable. Without it, tell Mordecai your class, level and where you are on the tree.

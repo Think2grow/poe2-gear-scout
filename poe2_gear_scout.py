@@ -4,7 +4,7 @@ How it works
 - In game, hover an item and press Ctrl+C. The game copies the item text.
 - This window reads the clipboard and says UPGRADE / SIDEGRADE / NOT AN UPGRADE, and why,
   compared with the gear you saved.
-- To save an item as equipped: Ctrl+C it, then press Ctrl+V in the game (or click "Save as equipped").
+- To save an item as equipped: Ctrl+C it, then press Ctrl+X in the game (or click "Save as equipped").
 - Set your act and the four resistance numbers from your character panel once (Settings row).
 
 Read-only: it never sends keys or clicks to the game and never reads game memory.
@@ -879,7 +879,7 @@ def evaluate_charm(item, state):
             out.append(f"{'+' if better else '-'} {fmt(c['max'] / c['use'])} uses per full charge (now {fmt(o['max'] / o['use'])})")
     elif n == 0 or n is None and not eq:
         out.append("CHARM  " + (c["trigger"] or item["base"]))
-        out.append("Save your belt first (Ctrl+C it, then Ctrl+V) so I know how many charm slots you have.")
+        out.append("Save your belt first (Ctrl+C it, then Ctrl+X) so I know how many charm slots you have.")
     elif len(eq) < (n or MAX_CHARMS):
         out.append(f"UPGRADE (Charm)  fills an empty charm slot ({len(eq)} of {n} used)")
     else:
@@ -1576,9 +1576,9 @@ def evaluate_ring(item, state):
         out.append("  Same ring as the one saved there (another copy of it).")
     elif pick["old"] is None:
         out.append(f"{pick['word']} (Ring: goes in empty {pick['slot']})  {sign(pick['pts'])} points")
-        out.append(f"  {pick['slot']} is empty in the app. Ctrl+V saves it there.")
+        out.append(f"  {pick['slot']} is empty in the app. Ctrl+X saves it there.")
         if len(empties) == 2:
-            out.append("  Wearing rings already? Ctrl+C each one, then Ctrl+V (Ring 1 / Ring 2 buttons).")
+            out.append("  Wearing rings already? Ctrl+C each one, then Ctrl+X (Ring 1 / Ring 2 buttons).")
             trials = [pick]                              # both slots empty: one comparison is enough
     else:
         other = next(tr for tr in trials if tr is not pick)
@@ -1591,10 +1591,10 @@ def evaluate_ring(item, state):
                 out.append(f"  Replacing {pick['slot']} ({name(pick)}) scores best, but see the warning under it.")
             else:
                 out.append(f"  About even. Replacing {pick['slot']} ({name(pick)}) is the closest call.")
-            out.append(f"  Ctrl+V would replace {pick['slot']}.")
+            out.append(f"  Ctrl+X would replace {pick['slot']}.")
         else:
             out.append(f"NOT AN UPGRADE (Ring: keep both)  {sign(pick['pts'])} points")
-            out.append(f"  Worse than both rings. Ctrl+V would replace {pick['slot']}.")
+            out.append(f"  Worse than both rings. Ctrl+X would replace {pick['slot']}.")
     out += unidentified_unique_note(item) + unique_item_lines(item)
     for tr in trials:
         out.append("")
@@ -1624,7 +1624,7 @@ def evaluate(item, state):
     if slot == NOT_GEAR:
         return [f"Not gear this build uses ({item['class'] or 'unknown item'})",
                 f"- {not_gear_reason(item['class'])}",
-                "  Not scored and not added to Recent checks. Ctrl+V won't save it."]
+                "  Not scored and not added to Recent checks. Ctrl+X won't save it."]
 
     target = res_target(state)
     res_now = current_res(state)
@@ -1643,7 +1643,7 @@ def evaluate(item, state):
     if word == "SIDEGRADE" and warn and pts >= UP_PTS and warn != [WRONG_OFFHAND_NOTE]:
         out.append("  (would be an upgrade if you fix the problem below elsewhere)")
     if not old:
-        out.append(f"  {eq_slot} is empty in the app: Ctrl+C what you wear there, then Ctrl+V")
+        out.append(f"  {eq_slot} is empty in the app: Ctrl+C what you wear there, then Ctrl+X")
     elif old.get("id") == item.get("id"):
         out.append(f"  You're wearing this ({eq_slot}).")
     if CASTER and is_two_handed(item):
@@ -2510,7 +2510,7 @@ def run_gui():
         else:
             next_lbl.config(text="")
         saved = sorted(state["equipped"])
-        saved_lbl.config(text="Saved: " + (", ".join(saved) if saved else "nothing yet — Ctrl+C an item you wear, then Ctrl+V"))
+        saved_lbl.config(text="Saved: " + (", ".join(saved) if saved else "nothing yet — Ctrl+C an item you wear, then Ctrl+X"))
 
     def refresh_side():
         side.config(state="normal"); side.delete("1.0", "end"); side_raw.clear()
@@ -2658,7 +2658,7 @@ def run_gui():
             last["item"] = it
             show(["Currently equipped."] + ["  " + m for m in it["mods"]] + unique_item_lines(it), it)
         else:
-            show([f"{slot} is empty.", "Ctrl+C the item you wear there, then Ctrl+V."])
+            show([f"{slot} is empty.", "Ctrl+C the item you wear there, then Ctrl+X."])
 
     doll.bind("<Motion>", on_doll_move)
     doll.bind("<Leave>", hide_tip)
@@ -2684,7 +2684,7 @@ def run_gui():
         it = parse_item(state["equipped"].pop(slot))
         last["item"] = it
         save_state(state); hide_tip(); refresh_all()
-        show([f"- Removed {it['name']} from {slot}.", "Press Ctrl+V to put it back."], it)
+        show([f"- Removed {it['name']} from {slot}.", "Press Ctrl+X to put it back."], it)
 
     doll.bind("<Button-3>", on_doll_right_click)
 
@@ -2862,7 +2862,7 @@ def run_gui():
         last["item"] = None
         save_state(state); refresh_all()
         show(["Everything cleared.",
-              "Save what you're wearing again (Ctrl+C each piece, then Ctrl+V),",
+              "Save what you're wearing again (Ctrl+C each piece, then Ctrl+X),",
               "then enter your resistances at the bottom and press Set."])
 
     def clear_history():
@@ -2954,7 +2954,7 @@ def run_gui():
 
     button(row_res, "Set", apply_settings, padx=(10, 3))
     button(row_res, "Act done", act_done)
-    button(row_btn, "Save as equipped (Ctrl+V)", equip, padx=(0, 3))
+    button(row_btn, "Save as equipped (Ctrl+X)", equip, padx=(0, 3))
     button(row_btn, "Ring 1", lambda: equip("Ring 1"))
     button(row_btn, "Ring 2", lambda: equip("Ring 2"))
     button(row_btn2, "Remove from history", remove_current, padx=(0, 3))
@@ -2999,7 +2999,7 @@ def run_gui():
         if sys.platform == "win32":
             import ctypes
             gks = ctypes.windll.user32.GetAsyncKeyState
-            pressed = bool((gks(0x11) & 0x8000) and not (gks(0x10) & 0x8000) and (gks(0x56) & 0x8000))  # Ctrl+V
+            pressed = bool((gks(0x11) & 0x8000) and not (gks(0x10) & 0x8000) and (gks(0x58) & 0x8000))  # Ctrl+X
             if pressed and not hot["down"] and game_focused():
                 equip()
             hot["down"] = pressed
@@ -3045,7 +3045,7 @@ def run_gui():
     root.update_idletasks(); relayout()
     refresh_all()
     show(["Hover an item in game and press Ctrl+C.",
-          "First, save what you're wearing: Ctrl+C each piece, then Ctrl+V.",
+          "First, save what you're wearing: Ctrl+C each piece, then Ctrl+X.",
           "Then enter your act and resistances at the bottom and press Set."])
     if LOAD_WARNINGS:
         show(["- " + w for w in LOAD_WARNINGS] + ["", "Hover an item in game and press Ctrl+C."])
