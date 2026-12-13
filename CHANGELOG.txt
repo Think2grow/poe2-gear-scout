@@ -2,14 +2,13 @@
 - "New build..." in Change build lets you make one yourself (class, how it plays, damage type, defense, weapons). Builds you add are listed after the shipped ones and can be deleted there. They live in the custom_builds folder, which updates never touch.
 - Gear Scout now scores melee, minion, aura and damage-over-time builds of any element, not only the three shipped builds (first-pass weights; ask Mordecai if a call looks off).
 - Mordecai's model is now "Auto" by default: Haiku answers item questions and quick lookups, Sonnet plans builds, trees and crafting. A pick of Opus, Sonnet or Haiku in the Model menu stays fixed. The status line shows which model answered last.
-- Mordecai costs less: model picker in the Mordecai tab (Sonnet 5.5 is the new default; Opus 5.5 and Haiku 5.5 available), its cache lasts an hour between questions, and your character details are not resent when nothing changed.
+- Mordecai costs less: its cache lasts an hour between questions, and your character details are not resent when nothing changed.
 - Text size (A- / A+) and text color settings in the top bar; text is larger by default.
 - "Stay on top" is now a switch and starts off, so other windows can cover Gear Scout.
 - Save as equipped is now Ctrl+X (was Ctrl+V), so pasting never saves an item by accident.
 - New Mordecai tab: a build guide you can chat with. Tell it your build, paste a guide or an item, or ask what to take next on the passive tree; it checks PoE2 1.0 data, your gear and your PoB import, and answers one step at a time. Needs a key from the owner.
 - Path of Building import now also reads your allocated passives and skill gems (press Re-import once so Mordecai can see your tree).
-- Unique items: special effects are rated for your build and count in the points; swapping away a
-  build-enabling unique shows the loss. Unrated effects say "Ask Mordecai".
+- Unique items: special effects are rated for your build and count in the points; swapping away a build-enabling unique shows the loss. Unrated effects say "Ask Mordecai".
 
 1.0.3 - 2026-12-12
 - Updates show up right away instead of after a few minutes.

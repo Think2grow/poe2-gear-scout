@@ -1,49 +1,16 @@
 MORDECAI: OWNER SETUP (owner only, not shipped to players)
 ==========================================================
 
-Goal: each of the 3 players gets their own Anthropic key, in their own workspace, with a monthly
-spending limit, so one player can't use up another's budget and you can turn one key off alone.
-You pay for all three on your Anthropic account.
+Setup in use (2026-12-12): ONE workspace named "Mordecai" with a $30 monthly spend limit, and ONE
+key ("Mordecai - Deadeye") shared by all three players. Anthropic stops the key when the month's $30 is
+used. To give one player their own key later (so it can be turned off alone), create another key in
+the same workspace: it still draws from the same $30.
 
-Each line below is one action. Do them in order.
-
-
-PART 1: ACCOUNT AND BILLING (once)
-
-1. Open https://platform.claude.com in your browser and sign in (or create an account).
-2. Open https://platform.claude.com/spending/billing and add a payment method and some credit.
-
-
-PART 2: ONE WORKSPACE PER PLAYER (repeat Part 2 and Part 3 for each player)
-
-3. Open https://platform.claude.com/settings/workspaces
-4. Click "Create workspace".
-5. Type the player's name as the workspace name (e.g. "Mordecai - Alex").
-6. Pick any color.
-7. Click "Create workspace".
-
-
-PART 3: THE PLAYER'S MONTHLY LIMIT
-
-8. Open https://platform.claude.com/spending/spend-limits
-9. Under "Workspace limits", pick that player's workspace from the dropdown.
-10. Click "Set limit" next to "Monthly spend limit".
-11. Type the monthly amount for that player (e.g. 10 for $10 a month) and save.
-12. Optional: click "Add notification" to get an email when they reach part of the limit.
-
-
-PART 4: THE PLAYER'S KEY
-
-13. Click "API keys" in the left menu of the console.
-14. Click "Create key" (if asked how you'll use it, choose to continue with a key).
-15. Name the key after the player (e.g. "Mordecai - Alex").
-16. Set "Scope" (workspace) to that player's workspace.
-17. Set the expiration to "Never" (or a date you'll remember to renew).
-18. Click "Create key".
-19. Click the copy button next to the new key (it is shown only once).
-20. Send the key to that player privately (a direct message, not a group chat).
-
-Repeat Parts 2 to 4 for the next player.
+Console pages:
+- Keys: "API keys" in the console's left menu
+- Spend limit: https://platform.claude.com/spending/spend-limits (workspace "Mordecai", Adjust limit)
+- Usage: https://platform.claude.com/usage
+- Billing: https://platform.claude.com/spending/billing
 
 
 WHAT THE PLAYER DOES
@@ -55,13 +22,13 @@ The app shows the key masked from then on and never uploads it anywhere except t
 LATER
 
 - A player says "monthly Mordecai budget is used up": raise their limit on the spend limits page
-  (step 8 to 11, the button now says "Adjust limit"), or wait for the new month.
+  (Adjust limit), or wait for the new month.
 - A key leaked or a player left: on the API keys page, click the key's menu and choose "Disable"
   (reversible with "Re-enable") or "Delete" (permanent). The app then tells them the key was
-  turned off. Make a new key with Part 4 if they should keep using Mordecai.
-- Cost: Claude Opus 5.5 (the default) is about 3 to 15 cents per question, plus 1 cent per web
-  search. Each player can switch to Claude Sonnet 5.5 (about half) by setting
-  "model": "claude-sonnet-5-5" in mordecai_settings.json in their Gear Scout folder.
+  turned off. Make a new key in the "Mordecai" workspace and send it to whoever should keep using Mordecai.
+- Cost: the Model menu in the Mordecai tab defaults to Auto: Haiku 5.5 (under 1 cent) for item questions
+  and lookups, Sonnet 5.5 (about 3 to 5 cents) for planning; plus 1 cent per web search. Opus 5.5
+  (about 6 to 10 cents) can be picked by hand and then stays fixed.
 - Your usage per workspace: https://platform.claude.com/usage
 
 
