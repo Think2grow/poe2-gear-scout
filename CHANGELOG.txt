@@ -1,3 +1,6 @@
+1.1.0 - 2026-12-12
+- Mordecai, your in-app build guide, and new builds of any kind.
+
 - New builds without waiting for an update: ask Mordecai for a build (it asks a few questions, offers 2-3 builds, saves the full guide) or paste a guide's link in the chat. It then offers the build to Gear Scout; press "Use it" and gear checks, crafting and trade searches score for it. Nothing changes until you press it.
 - "New build..." in Change build lets you make one yourself (class, how it plays, damage type, defense, weapons). Builds you add are listed after the shipped ones and can be deleted there. They live in the custom_builds folder, which updates never touch.
 - Gear Scout now scores melee, minion, aura and damage-over-time builds of any element, not only the three shipped builds (first-pass weights; ask Mordecai if a call looks off).
