@@ -1,3 +1,6 @@
+1.1.2 - 2026-12-13
+- Mordecai learns and remembers. Item lines Gear Scout doesn't score now say 'Ask Mordecai': it looks the line up once, saves what it's worth for your build, and your gear checks score it from then on without asking again. Mordecai also decides when your build is ready for crit; until then crit lines say 'not counted yet'.
+
 1.1.1 - 2026-12-13
 - Mordecai now plans the tree for the class being discussed. Some notables change with your class (a Witch or Lich gets Living Death where a Ranger gets Rapid Recharge), so asking about a build you don't play no longer gives your own class's nodes.
 
