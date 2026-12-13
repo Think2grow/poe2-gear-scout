@@ -1,3 +1,6 @@
+1.1.3 - 2026-12-13
+- Better trade hunts. Ask Mordecai for an upgrade 'I can use at level 45' and it searches for that level. Its results card has an 'Open the best 3' button that opens a trade search showing just the top picks, strongest first, and Mordecai recommends one with the reason.
+
 1.1.2 - 2026-12-13
 - Mordecai learns and remembers. Item lines Gear Scout doesn't score now say 'Ask Mordecai': it looks the line up once, saves what it's worth for your build, and your gear checks score it from then on without asking again. Mordecai also decides when your build is ready for crit; until then crit lines say 'not counted yet'.
 
