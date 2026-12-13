@@ -2460,7 +2460,7 @@ def run_gui():
     DW, DH = int(10 * CELL + 24), int(8.6 * CELL + 20)
     doll = tk.Canvas(dp, width=DW, height=DH, bg=C_PANEL, highlightthickness=0)
     doll.pack(padx=8, pady=8)
-    legend = tk.Label(dp, text="Green frame = a better item is in your recent checks.\nHover to inspect, click to compare, right-click to find an upgrade on trade or unequip.",
+    legend = tk.Label(dp, text="Green frame = a better item is in your recent checks.\nHover to inspect, click to compare, right-click to unequip.",
                       bg=C_PANEL, fg=C_DIM, font=F_SMALL, justify="left")
     legend.pack(anchor="w", padx=10, pady=(0, 6))
     saved_lbl = tk.Label(dp, bg=C_PANEL, fg=C_DIM, font=F_SMALL, justify="left", wraplength=DW)
@@ -2468,9 +2468,6 @@ def run_gui():
 
     vp_outer, vp = panel(main, "Item check")
     body = text_widget(vp, height=8, width=30); body.pack(fill="both", expand=True, padx=8, pady=8)
-    trade_row = tk.Frame(vp, bg=C_PANEL)
-    trade_row.pack(side="bottom", fill="x", padx=8, pady=(0, 8), before=body)
-    trade_lbl = tk.Label(trade_row, bg=C_PANEL, fg=C_DIM, font=F_SMALL, justify="left", anchor="w", wraplength=420)
 
     hp_outer, hp = panel(main, "Best set & recent checks")
 
@@ -2788,8 +2785,6 @@ def run_gui():
         hide_tip()
         menu = tk.Menu(root, tearoff=0, bg=C_PANEL, fg=C_TEXT, activebackground="#2a2116",
                        activeforeground=C_HEAD, font=F_SMALL)
-        if not slot.startswith("Charm"):
-            menu.add_command(label=f"Find upgrade for {slot} on trade", command=lambda: trade_find("slot", slot))
         if state["equipped"].get(slot):
             menu.add_command(label="Unequip", command=lambda: unequip(slot))
         if menu.index("end") is not None:
@@ -2813,7 +2808,7 @@ def run_gui():
 
     def trade_msg(text, tag="dim"):
         fg = {"good": C_GOOD, "mid": C_MID, "bad": C_BAD}.get(tag, C_DIM)
-        for lbl in (trade_lbl, craft_trade_lbl):
+        for lbl in (craft_trade_lbl,):
             lbl.config(text=text, fg=fg)
             if not lbl.winfo_ismapped():
                 lbl.pack(side="left", fill="x", expand=True, padx=(8, 0))
@@ -2859,16 +2854,6 @@ def run_gui():
         except Exception:
             trade_msg(f"{res['preview']}\nOpen this link: {r['url']}", "mid")
 
-    def trade_item_check():
-        it = last.get("item")
-        if not it:
-            trade_msg("Check an item first (Ctrl+C in game), or right-click a slot on the gear doll.", "mid"); return
-        if not is_build_gear(it):
-            trade_msg(f"Not gear this build uses: {not_gear_reason(it['class'])}", "mid"); return
-        if it["slot"] == "Charm":
-            trade_msg("Charms aren't searched on trade; Gear Scout's points don't cover charm mods.", "mid"); return
-        trade_find("slot", it["slot"])
-
     def craft_base_offer(res):
         import trade
         import craft
@@ -2883,7 +2868,6 @@ def run_gui():
         else:
             craft_trade_btn.pack_forget()
 
-    trade_btn = button(trade_row, "Find upgrade on trade", trade_item_check, padx=0)
     craft_trade_btn = button(craft_trade, "Find a base on trade",
                              lambda: craft_state["hint"] and trade_find("base", craft_state["hint"][0], craft_state["hint"][1]),
                              padx=0)

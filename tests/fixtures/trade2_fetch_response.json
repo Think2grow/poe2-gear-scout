@@ -1,0 +1,5703 @@
+{
+ "_note": "Real /api/trade2/fetch results captured 2026-12-12 (2 calls of 10, from one search for rare items, level 40-70). Seller account, whisper and stash fields and item icons removed.",
+ "fetch_headers": {
+  "X-Rate-Limit-Policy": "trade-fetch-request-limit",
+  "X-Rate-Limit-Rules": "Ip",
+  "X-Rate-Limit-Ip": "12:4:10,16:12:300,50:300:300,1000:21600:1800",
+  "X-Rate-Limit-Ip-State": "1:4:0,1:12:0,1:300:0,4:21600:0"
+ },
+ "result": [
+  {
+   "id": "bb08a23823f9ce6575e897eb2b84c37e49e9a41f3c4447792e4ddec9a7df40d1",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T23:03:41Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "league": "Conquerors of Wraeclast",
+    "name": "Rapture Palm",
+    "typeLine": "Embroidered Gloves",
+    "baseType": "Embroidered Gloves",
+    "rarity": "Rare",
+    "ilvl": 60,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "Gloves",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "39",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "54",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "67",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "+52 to [Accuracy|Accuracy] Rating",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_803737631",
+      "mods": [
+       {
+        "name": "Reliable",
+        "tier": "P8",
+        "level": 11,
+        "magnitudes": [
+         {
+          "min": "33",
+          "max": "60"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+64 to maximum Mana",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1050105434",
+      "mods": [
+       {
+        "name": "Cerulean",
+        "tier": "P5",
+        "level": 33,
+        "magnitudes": [
+         {
+          "min": "55",
+          "max": "64"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+22 to [Intelligence|Intelligence]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_328541901",
+      "mods": [
+       {
+        "name": "of the Philosopher",
+        "tier": "S4",
+        "level": 44,
+        "magnitudes": [
+         {
+          "min": "21",
+          "max": "24"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Gain 4 Mana per enemy killed",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1368271171",
+      "mods": [
+       {
+        "name": "of Osmosis",
+        "tier": "S7",
+        "level": 12,
+        "magnitudes": [
+         {
+          "min": "4",
+          "max": "5"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "es": 47,
+     "es_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_803737631",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_1050105434",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_328541901",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_1368271171",
+        [
+         3
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "d9867c8b98519aeb35a45e10fe4a7d7fbf259fb04952aafaa1203ff125d3e78a",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T13:31:22Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 4,
+    "league": "Conquerors of Wraeclast",
+    "name": "Maelström Strike",
+    "typeLine": "Tribal Bow",
+    "baseType": "Tribal Bow",
+    "rarity": "Rare",
+    "ilvl": 53,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "[Bow]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Physical] Damage",
+      "values": [
+       [
+        "46-75",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 9
+     },
+     {
+      "name": "[Critical|Critical Hit] Chance",
+      "values": [
+       [
+        "5.00%",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 12
+     },
+     {
+      "name": "Attacks per Second",
+      "values": [
+       [
+        "1.15",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 13
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "50",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "89",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "Targets can be affected by +1 of your [Poison|Poisons] at the same time",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_1755296234",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "1"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "Adds 9 to 20 [Physical|Physical] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1940865751",
+      "mods": [
+       {
+        "name": "Honed",
+        "tier": "P6",
+        "level": 33,
+        "magnitudes": [
+         {
+          "min": "8",
+          "max": "12"
+         },
+         {
+          "min": "14",
+          "max": "21"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+13% to [CriticalDamageBonus|Critical Damage Bonus]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2694482655",
+      "mods": [
+       {
+        "name": "of Anger",
+        "tier": "S5",
+        "level": 21,
+        "magnitudes": [
+         {
+          "min": "12",
+          "max": "13"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+11 to [Dexterity|Dexterity]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3261801346",
+      "mods": [
+       {
+        "name": "of the Lynx",
+        "tier": "S7",
+        "level": 11,
+        "magnitudes": [
+         {
+          "min": "9",
+          "max": "12"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "35% chance when you gain a [Charges|Frenzy Charge] to gain an additional [Charges|Frenzy Charge]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2916861134",
+      "mods": [
+       {
+        "name": "of Frenzy",
+        "tier": "S1",
+        "level": 50,
+        "magnitudes": [
+         {
+          "min": "30",
+          "max": "50"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "dps": 83.38,
+     "pdps": 83.38,
+     "edps": 0,
+     "dps_aug": true,
+     "pdps_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_1940865751",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_2694482655",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_3261801346",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_2916861134",
+        [
+         2
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_1755296234",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "78c91afc04bf0f209800c83cd505ae802a015d42efddd18fa02365ab8cdf03b9",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T12:57:05Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "league": "Conquerors of Wraeclast",
+    "sockets": [],
+    "name": "Rage Material",
+    "typeLine": "Refined Trap",
+    "baseType": "Refined Trap",
+    "rarity": "Rare",
+    "ilvl": 67,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "[Trap]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Physical] Damage",
+      "values": [
+       [
+        "36-59",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 9
+     },
+     {
+      "name": "[ElementalDamage|Elemental] Damage",
+      "values": [
+       [
+        "7-10",
+        5
+       ],
+       [
+        "2-28",
+        6
+       ]
+      ],
+      "displayMode": 0,
+      "type": 10
+     },
+     {
+      "name": "[Critical|Critical Hit] Chance",
+      "values": [
+       [
+        "10.00%",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 12
+     },
+     {
+      "name": "Attacks per Second",
+      "values": [
+       [
+        "1.70",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 13
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "61",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "54",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "64",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "grantedSkills": [
+     {
+      "name": "Grants Skill",
+      "values": [
+       [
+        "Shrapnel Trap",
+        25
+       ]
+      ],
+      "displayMode": 0
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "+1 to [Trap] [Limit]",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_1010044143",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "1"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "Adds 7 to 10 [Cold|Cold] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1037193709",
+      "mods": [
+       {
+        "name": "Chilled",
+        "tier": "P9",
+        "level": 8,
+        "magnitudes": [
+         {
+          "min": "5",
+          "max": "8"
+         },
+         {
+          "min": "8",
+          "max": "13"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Adds 2 to 28 [Lightning|Lightning] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3336890334",
+      "mods": [
+       {
+        "name": "Snapping",
+        "tier": "P8",
+        "level": 16,
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "3"
+         },
+         {
+          "min": "28",
+          "max": "40"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+250 to [Accuracy|Accuracy] Rating",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_691932474",
+      "mods": [
+       {
+        "name": "Hunter's",
+        "tier": "P4",
+        "level": 58,
+        "magnitudes": [
+         {
+          "min": "237",
+          "max": "346"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+2 to Level of all [Trap] Skills",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_239953100",
+      "mods": [
+       {
+        "name": "of Shrapnel",
+        "tier": "S4",
+        "level": 18,
+        "magnitudes": [
+         {
+          "min": "2",
+          "max": "2"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "realm": "poe2",
+      "verified": true,
+      "w": 1,
+      "h": 1,
+      "support": false,
+      "league": "Conquerors of Wraeclast",
+      "name": "",
+      "typeLine": "Shrapnel Trap",
+      "baseType": "Shrapnel Trap",
+      "ilvl": 0,
+      "identified": true,
+      "properties": [
+       {
+        "name": "[Attack], [Trigger], [Trap], [AoESkill|AoE], [Hazard]",
+        "values": [],
+        "displayMode": 0
+       },
+       {
+        "name": "Level",
+        "values": [
+         [
+          "1",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 5
+       },
+       {
+        "name": "Cost",
+        "values": [
+         [
+          "0 Mana",
+          0
+         ]
+        ],
+        "displayMode": 0
+       },
+       {
+        "name": "Cooldown Time",
+        "values": [
+         [
+          "3.00s (4 uses)",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 113
+       }
+      ],
+      "weaponRequirements": [
+       {
+        "name": "",
+        "values": [
+         [
+          "[Trap]",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 96
+       }
+      ],
+      "secDescrText": "Throw a [Trap] that sprays shards of metal when [Trigger|Triggered], damaging and [Impale|Impaling] nearby enemies.",
+      "gemTabs": [
+       {
+        "name": "Shrapnel Trap",
+        "pages": [
+         {
+          "properties": [
+           {
+            "name": "Attack Damage",
+            "values": [
+             [
+              "35%",
+              0
+             ]
+            ],
+            "displayMode": 0
+           }
+          ],
+          "stats": [
+           "150% more [Impale] [BuffMagnitude|Magnitude]",
+           "[Impale|Impales] 3 times on [Hit]",
+           "Explosion radius is 1.8 metres"
+          ],
+          "skillName": "Shrapnel Trap"
+         }
+        ]
+       },
+       {
+        "name": "Throw",
+        "pages": [
+         {
+          "skillName": "Throw"
+         }
+        ]
+       }
+      ],
+      "gemSkill": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvU2hhZG93U2hyYXBuZWxUcmFwIiwicmVhbG0iOiJwb2UyIn1d/6488c4fcde/ShadowShrapnelTrap.png",
+      "descrText": "Skills can be managed in the Skills Panel.",
+      "frameType": 4,
+      "frameTypeId": "Gem"
+     }
+    ],
+    "extended": {
+     "dps": 136.85,
+     "pdps": 96.9,
+     "edps": 39.95,
+     "dps_aug": true,
+     "pdps_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_1037193709",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_3336890334",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_691932474",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_239953100",
+        [
+         3
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_1010044143",
+        [
+         1
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a3286086c9fa824a733fac322d4644070c0e229cf7261da21dfe8ca257dc96e4",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T10:14:01Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 4,
+    "league": "Conquerors of Wraeclast",
+    "name": "Maelström Core",
+    "typeLine": "Piercing Crossbow",
+    "baseType": "Piercing Crossbow",
+    "rarity": "Rare",
+    "ilvl": 57,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "[Crossbow]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Physical] Damage",
+      "values": [
+       [
+        "27-105",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 9
+     },
+     {
+      "name": "[Critical|Critical Hit] Chance",
+      "values": [
+       [
+        "8.50%",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 12
+     },
+     {
+      "name": "Attacks per Second",
+      "values": [
+       [
+        "1.55",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 13
+     },
+     {
+      "name": "[Reload] Time",
+      "values": [
+       [
+        "0.85",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 97
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "50",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Strength|Str]",
+      "values": [
+       [
+        "49",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 63
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "49",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "Bolts [Pierce] 1 additional target",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_850366087",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "1"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "Adds 10 to 27 [Physical|Physical] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1940865751",
+      "mods": [
+       {
+        "name": "Honed",
+        "tier": "P6",
+        "level": 33,
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "16"
+         },
+         {
+          "min": "18",
+          "max": "28"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+19 to [Dexterity|Dexterity]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3261801346",
+      "mods": [
+       {
+        "name": "of the Falcon",
+        "tier": "S5",
+        "level": 33,
+        "magnitudes": [
+         {
+          "min": "17",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Grants 5 Life per Enemy [Hit]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_821021828",
+      "mods": [
+       {
+        "name": "of Nourishment",
+        "tier": "S1",
+        "level": 40,
+        "magnitudes": [
+         {
+          "min": "5",
+          "max": "5"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Gain 7 Mana per enemy killed",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1368271171",
+      "mods": [
+       {
+        "name": "of Infusion",
+        "tier": "S6",
+        "level": 23,
+        "magnitudes": [
+         {
+          "min": "6",
+          "max": "9"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "dps": 122.45,
+     "pdps": 122.45,
+     "edps": 0,
+     "dps_aug": true,
+     "pdps_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_1940865751",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_3261801346",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_821021828",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_1368271171",
+        [
+         0
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_850366087",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "088859920317306abc7e5c36942232899976a382c2b3412f10c141dadac11e8e",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T15:28:14Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 3,
+    "league": "Conquerors of Wraeclast",
+    "sockets": [],
+    "name": "Behemoth Grinder",
+    "typeLine": "Wrath Sceptre",
+    "baseType": "Wrath Sceptre",
+    "rarity": "Rare",
+    "ilvl": 70,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "[Sceptre]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Spirit]",
+      "values": [
+       [
+        "100",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 25
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "49",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "87",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "grantedSkills": [
+     {
+      "name": "Grants Skill",
+      "values": [
+       [
+        "Level 17 Fulmination",
+        25
+       ]
+      ],
+      "displayMode": 0,
+      "domain": "skill",
+      "hash": "stat.skill.fulmination"
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "[Allies|Allies] in your [Presence|Presence] deal 45% increased Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1798257884",
+      "mods": [
+       {
+        "name": "Instigative",
+        "tier": "P6",
+        "level": 16,
+        "magnitudes": [
+         {
+          "min": "45",
+          "max": "54"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "[Allies|Allies] in your [Presence|Presence] deal 3 to 4 added [Attack|Attack] [Physical|Physical] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1574590649",
+      "mods": [
+       {
+        "name": "Burnished",
+        "tier": "P8",
+        "level": 8,
+        "magnitudes": [
+         {
+          "min": "2",
+          "max": "3"
+         },
+         {
+          "min": "4",
+          "max": "6"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "[Allies|Allies] in your [Presence|Presence] deal 1 to 14 added [Attack|Attack] [Lightning|Lightning] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2854751904",
+      "mods": [
+       {
+        "name": "Buzzing",
+        "tier": "P8",
+        "level": 8,
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "1"
+         },
+         {
+          "min": "10",
+          "max": "15"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "[Allies|Allies] in your [Presence|Presence] have 5% increased [Attack|Attack] Speed",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1998951374",
+      "mods": [
+       {
+        "name": "of Skill",
+        "tier": "S4",
+        "level": 5,
+        "magnitudes": [
+         {
+          "min": "5",
+          "max": "7"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "10% increased Mana Regeneration Rate",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_789117908",
+      "mods": [
+       {
+        "name": "of Warmth",
+        "tier": "S3",
+        "level": 8,
+        "magnitudes": [
+         {
+          "min": "8",
+          "max": "12"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "5% increased [LightRadius|Light Radius]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1263695895",
+      "mods": [
+       {
+        "name": "of Warmth",
+        "tier": "S3",
+        "level": 8,
+        "magnitudes": [
+         {
+          "min": "5",
+          "max": "5"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "realm": "poe2",
+      "verified": true,
+      "w": 1,
+      "h": 1,
+      "support": false,
+      "league": "Conquerors of Wraeclast",
+      "gemSockets": [
+       "W",
+       "W",
+       "W",
+       "W"
+      ],
+      "sockets": [
+       {
+        "group": 0,
+        "type": "gem"
+       },
+       {
+        "group": 1,
+        "type": "gem"
+       },
+       {
+        "group": 2,
+        "type": "gem"
+       },
+       {
+        "group": 3,
+        "type": "gem"
+       }
+      ],
+      "name": "",
+      "typeLine": "Fulmination",
+      "baseType": "Fulmination",
+      "ilvl": 0,
+      "identified": true,
+      "properties": [
+       {
+        "name": "[Buff], [Persistent], [Aura], [Lightning]",
+        "values": [],
+        "displayMode": 0
+       },
+       {
+        "name": "Level",
+        "values": [
+         [
+          "17",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 5
+       }
+      ],
+      "requirements": [
+       {
+        "name": "Level",
+        "values": [
+         [
+          "72",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 62
+       },
+       {
+        "name": "[Intelligence|Int]",
+        "values": [
+         [
+          "126",
+          0
+         ]
+        ],
+        "displayMode": 1,
+        "type": 65
+       }
+      ],
+      "secDescrText": "While active, the first time any Skill [Hit|Hits] a [Shock|Shocked] enemy in your [Presence], that Skill also [Hit|Hits] other [Shock|Shocked] enemies in your [Presence], up to a maximum.",
+      "gemTabs": [
+       {
+        "name": "Fulmination",
+        "pages": [
+         {
+          "stats": [
+           "Cannot inflict [Shock|Shock]",
+           "[Hit|Hits] up to 8 enemies",
+           "Additional [Hit|Hits] deal 74% less damage\nAdditional [Hit|Hits] convert 100% of [Physical] and\n[ElementalDamage|Elemental] damage to [Lightning]"
+          ],
+          "skillName": "Fulmination"
+         }
+        ]
+       }
+      ],
+      "gemSkill": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvV3JhdGhBdXJhV2VhcG9uU2tpbGwiLCJyZWFsbSI6InBvZTIifV0/9f5b5481d2/WrathAuraWeaponSkill.png",
+      "descrText": "Skills can be managed in the Skills Panel.",
+      "frameType": 4,
+      "frameTypeId": "Gem",
+      "socketedItems": []
+     }
+    ],
+    "extended": {
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_1798257884",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_1574590649",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_2854751904",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_1998951374",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_789117908",
+        [
+         4
+        ]
+       ],
+       [
+        "explicit.stat_1263695895",
+        [
+         4
+        ]
+       ]
+      ],
+      "skill": [
+       [
+        "skill.fulmination",
+        null
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "fb10d5c90ca4f290d0fcde784c9c1640c9fcf15672218f0705d5c0a9301f692d",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T16:43:54Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "league": "Conquerors of Wraeclast",
+    "name": "Vengeance Hand",
+    "typeLine": "Bound Cuffs",
+    "baseType": "Bound Cuffs",
+    "rarity": "Rare",
+    "ilvl": 69,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "Gloves",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Armour]",
+      "values": [
+       [
+        "89",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 16
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "25",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "65",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Strength|Str]",
+      "values": [
+       [
+        "44",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 63
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "44",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "Adds 2 to 3 [Physical|Physical] Damage to [Attack|Attacks]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3032590688",
+      "mods": [
+       {
+        "name": "Glinting",
+        "tier": "P9",
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "2"
+         },
+         {
+          "min": "3",
+          "max": "3"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Adds 1 to 38 [Lightning] damage to [Attack|Attacks]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1754445556",
+      "mods": [
+       {
+        "name": "Arcing",
+        "tier": "P4",
+        "level": 54,
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "2"
+         },
+         {
+          "min": "33",
+          "max": "40"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+19% to [Resistances|Cold Resistance]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4220027924",
+      "mods": [
+       {
+        "name": "of the Narwhal",
+        "tier": "S6",
+        "level": 26,
+        "magnitudes": [
+         {
+          "min": "16",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Gain 12 Mana per enemy killed",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1368271171",
+      "mods": [
+       {
+        "name": "of Enveloping",
+        "tier": "S5",
+        "level": 34,
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "14"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "ar": 107,
+     "ar_aug": true,
+     "es": 30,
+     "es_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_3032590688",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_1754445556",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_4220027924",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_1368271171",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "939be08ab5b26ff2d4986c41943477e7f7b0c067667ecc073594c0bbe4db3903",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T13:02:46Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "league": "Conquerors of Wraeclast",
+    "sockets": [],
+    "name": "Cataclysm Apparatus",
+    "typeLine": "Snare Trap",
+    "baseType": "Snare Trap",
+    "rarity": "Rare",
+    "ilvl": 47,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "[Trap]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Physical] Damage",
+      "values": [
+       [
+        "28-47",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 9
+     },
+     {
+      "name": "Cold Damage",
+      "values": [
+       [
+        "10-18",
+        5
+       ]
+      ],
+      "displayMode": 0,
+      "type": 10
+     },
+     {
+      "name": "[Critical|Critical Hit] Chance",
+      "values": [
+       [
+        "10.00%",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 12
+     },
+     {
+      "name": "Attacks per Second",
+      "values": [
+       [
+        "1.89",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 13
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "45",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "33",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "33",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "grantedSkills": [
+     {
+      "name": "Grants Skill",
+      "values": [
+       [
+        "Shrapnel Trap",
+        25
+       ]
+      ],
+      "displayMode": 0
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "[Snare|Snares] targets [Hit]",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_3461972910",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "1"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "Adds 10 to 18 [Cold|Cold] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1037193709",
+      "mods": [
+       {
+        "name": "Icy",
+        "tier": "P8",
+        "level": 16,
+        "magnitudes": [
+         {
+          "min": "9",
+          "max": "13"
+         },
+         {
+          "min": "14",
+          "max": "22"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "11% increased [Attack] Speed",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_210067635",
+      "mods": [
+       {
+        "name": "of Mastery",
+        "tier": "S3",
+        "level": 22,
+        "magnitudes": [
+         {
+          "min": "11",
+          "max": "13"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "25% reduced [Attributes|Attribute] Requirements",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3639275092",
+      "mods": [
+       {
+        "name": "of the Talented",
+        "tier": "S3",
+        "level": 40,
+        "magnitudes": [
+         {
+          "min": "-25",
+          "max": "-25"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+24 to [Intelligence|Intelligence]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_328541901",
+      "mods": [
+       {
+        "name": "of the Philosopher",
+        "tier": "S4",
+        "level": 44,
+        "magnitudes": [
+         {
+          "min": "21",
+          "max": "24"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "realm": "poe2",
+      "verified": true,
+      "w": 1,
+      "h": 1,
+      "support": false,
+      "league": "Conquerors of Wraeclast",
+      "name": "",
+      "typeLine": "Shrapnel Trap",
+      "baseType": "Shrapnel Trap",
+      "ilvl": 0,
+      "identified": true,
+      "properties": [
+       {
+        "name": "[Attack], [Trigger], [Trap], [AoESkill|AoE], [Hazard]",
+        "values": [],
+        "displayMode": 0
+       },
+       {
+        "name": "Level",
+        "values": [
+         [
+          "1",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 5
+       },
+       {
+        "name": "Cost",
+        "values": [
+         [
+          "0 Mana",
+          0
+         ]
+        ],
+        "displayMode": 0
+       },
+       {
+        "name": "Cooldown Time",
+        "values": [
+         [
+          "3.00s (4 uses)",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 113
+       }
+      ],
+      "weaponRequirements": [
+       {
+        "name": "",
+        "values": [
+         [
+          "[Trap]",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 96
+       }
+      ],
+      "secDescrText": "Throw a [Trap] that sprays shards of metal when [Trigger|Triggered], damaging and [Impale|Impaling] nearby enemies.",
+      "gemTabs": [
+       {
+        "name": "Shrapnel Trap",
+        "pages": [
+         {
+          "properties": [
+           {
+            "name": "Attack Damage",
+            "values": [
+             [
+              "35%",
+              0
+             ]
+            ],
+            "displayMode": 0
+           }
+          ],
+          "stats": [
+           "150% more [Impale] [BuffMagnitude|Magnitude]",
+           "[Impale|Impales] 3 times on [Hit]",
+           "Explosion radius is 1.8 metres"
+          ],
+          "skillName": "Shrapnel Trap"
+         }
+        ]
+       },
+       {
+        "name": "Throw",
+        "pages": [
+         {
+          "skillName": "Throw"
+         }
+        ]
+       }
+      ],
+      "gemSkill": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvU2hhZG93U2hyYXBuZWxUcmFwIiwicmVhbG0iOiJwb2UyIn1d/6488c4fcde/ShadowShrapnelTrap.png",
+      "descrText": "Skills can be managed in the Skills Panel.",
+      "frameType": 4,
+      "frameTypeId": "Gem"
+     }
+    ],
+    "extended": {
+     "dps": 111.51,
+     "pdps": 85.05,
+     "edps": 26.46,
+     "dps_aug": true,
+     "pdps_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_1037193709",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_210067635",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_3639275092",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_328541901",
+        [
+         0
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_3461972910",
+        [
+         1
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "61449dbc979d086db5c8c85ccb143ec7c15dfcecf1880afc811d7c5e1236a639",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T17:46:24Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 4,
+    "league": "Conquerors of Wraeclast",
+    "name": "Rapture Weaver",
+    "typeLine": "Smooth Quarterstaff",
+    "baseType": "Smooth Quarterstaff",
+    "rarity": "Rare",
+    "ilvl": 50,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "[Quarterstaff]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Physical] Damage",
+      "values": [
+       [
+        "57-78",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 9
+     },
+     {
+      "name": "[ElementalDamage|Elemental] Damage",
+      "values": [
+       [
+        "16-18",
+        4
+       ],
+       [
+        "3-30",
+        6
+       ]
+      ],
+      "displayMode": 0,
+      "type": 10
+     },
+     {
+      "name": "[Critical|Critical Hit] Chance",
+      "values": [
+       [
+        "0.00%",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 12
+     },
+     {
+      "name": "Attacks per Second",
+      "values": [
+       [
+        "1.40",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 13
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "49",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "54",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "22",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "50% increased [BrokenStance|Broken Stance] [BuffMagnitude|Magnitude]",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_2115536152",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "50",
+          "max": "50"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "Adds 16 to 18 [Fire|Fire] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_709508406",
+      "mods": [
+       {
+        "name": "Smoking",
+        "tier": "P8",
+        "level": 16,
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "16"
+         },
+         {
+          "min": "17",
+          "max": "26"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Adds 3 to 30 [Lightning|Lightning] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3336890334",
+      "mods": [
+       {
+        "name": "Snapping",
+        "tier": "P8",
+        "level": 16,
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "3"
+         },
+         {
+          "min": "28",
+          "max": "40"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "20% reduced [Attributes|Attribute] Requirements",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3639275092",
+      "mods": [
+       {
+        "name": "of the Apt",
+        "tier": "S4",
+        "level": 32,
+        "magnitudes": [
+         {
+          "min": "-20",
+          "max": "-20"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+2 to Level of all [Melee|Melee] Skills",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_9187492",
+      "mods": [
+       {
+        "name": "of Dueling",
+        "tier": "S4",
+        "level": 18,
+        "magnitudes": [
+         {
+          "min": "2",
+          "max": "2"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Causes 36% increased [Stun|Stun] Buildup",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_791928121",
+      "mods": [
+       {
+        "name": "of the Brawler",
+        "tier": "S5",
+        "level": 20,
+        "magnitudes": [
+         {
+          "min": "31",
+          "max": "40"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "dps": 160.3,
+     "pdps": 113.4,
+     "edps": 46.9,
+     "dps_aug": true,
+     "pdps_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_709508406",
+        [
+         4
+        ]
+       ],
+       [
+        "explicit.stat_3336890334",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_3639275092",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_9187492",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_791928121",
+        [
+         0
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_2115536152",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "0099be02851ccf6e8fd3bd37d353c5251e75d2f319677ae744c9d065ebf053db",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T05:22:22Z",
+    "price": {
+     "type": "~price",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 3,
+    "league": "Conquerors of Wraeclast",
+    "name": "Pain Song",
+    "typeLine": "Runic Shortsword",
+    "baseType": "Runic Shortsword",
+    "rarity": "Rare",
+    "ilvl": 48,
+    "identified": true,
+    "note": "~price 1 alch",
+    "properties": [
+     {
+      "name": "[Sword|One Hand Sword]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Physical] Damage",
+      "values": [
+       [
+        "36-73",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 9
+     },
+     {
+      "name": "[ElementalDamage|Elemental] Damage",
+      "values": [
+       [
+        "13-24",
+        5
+       ],
+       [
+        "1-13",
+        6
+       ]
+      ],
+      "displayMode": 0,
+      "type": 10
+     },
+     {
+      "name": "[Critical|Critical Hit] Chance",
+      "values": [
+       [
+        "6.00%",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 12
+     },
+     {
+      "name": "Attacks per Second",
+      "values": [
+       [
+        "1.50",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 13
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "48",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Strength|Str]",
+      "values": [
+       [
+        "32",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 63
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "44",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "+1 to maximum Sockets",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_962347445",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "1"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "43% increased [Physical] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1509134228",
+      "mods": [
+       {
+        "name": "Mercenary's",
+        "tier": "P5",
+        "level": 38,
+        "magnitudes": [
+         {
+          "min": "35",
+          "max": "44"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Adds 13 to 24 [Cold|Cold] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1037193709",
+      "mods": [
+       {
+        "name": "Frigid",
+        "tier": "P7",
+        "level": 33,
+        "magnitudes": [
+         {
+          "min": "11",
+          "max": "15"
+         },
+         {
+          "min": "17",
+          "max": "24"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Adds 1 to 13 [Lightning|Lightning] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3336890334",
+      "mods": [
+       {
+        "name": "Buzzing",
+        "tier": "P9",
+        "level": 8,
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "1"
+         },
+         {
+          "min": "13",
+          "max": "19"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+86 to [Accuracy|Accuracy] Rating",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_691932474",
+      "mods": [
+       {
+        "name": "Mercenary's",
+        "tier": "P5",
+        "level": 38,
+        "magnitudes": [
+         {
+          "min": "73",
+          "max": "97"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "20% reduced [Attributes|Attribute] Requirements",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3639275092",
+      "mods": [
+       {
+        "name": "of the Apt",
+        "tier": "S4",
+        "level": 32,
+        "magnitudes": [
+         {
+          "min": "-20",
+          "max": "-20"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "dps": 136.5,
+     "pdps": 98.25,
+     "edps": 38.25,
+     "dps_aug": true,
+     "pdps_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_1509134228",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_1037193709",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_3336890334",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_691932474",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_3639275092",
+        [
+         3
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_962347445",
+        [
+         1
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "3117810318ef2a66f1c0f49a3e39e1a7413261af29acb41012dc2524aecdfde7",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T23:10:32Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "league": "Conquerors of Wraeclast",
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     }
+    ],
+    "name": "Woe Salvation",
+    "typeLine": "Covert Hood",
+    "baseType": "Covert Hood",
+    "rarity": "Rare",
+    "ilvl": 54,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "Helmet",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Evasion|Evasion Rating]",
+      "values": [
+       [
+        "362",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 17
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "57",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "81",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "+101 to [Evasion] Rating",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_53045048",
+      "mods": [
+       {
+        "name": "Blurred",
+        "tier": "P4",
+        "level": 33,
+        "magnitudes": [
+         {
+          "min": "88",
+          "max": "116"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+12 to maximum Life",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3299347043",
+      "mods": [
+       {
+        "name": "Hale",
+        "tier": "P10",
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "19"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+20% to [Resistances|Lightning Resistance]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1671376347",
+      "mods": [
+       {
+        "name": "of the Storm",
+        "tier": "S6",
+        "level": 25,
+        "magnitudes": [
+         {
+          "min": "16",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [],
+    "extended": {
+     "ev": 434,
+     "ev_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_53045048",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_3299347043",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_1671376347",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "4313c55dd5300d2335515249779c0d91d207127f4132dc818d89638281461a0b",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T20:54:00Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 3,
+    "league": "Conquerors of Wraeclast",
+    "name": "Tempest Refuge",
+    "typeLine": "Attuned Focus",
+    "baseType": "Attuned Focus",
+    "rarity": "Rare",
+    "ilvl": 60,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "[Focus]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "92",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "54",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "77",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "+43 to maximum [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4052037485",
+      "mods": [
+       {
+        "name": "Pulsing",
+        "tier": "P5",
+        "level": 46,
+        "magnitudes": [
+         {
+          "min": "42",
+          "max": "47"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "14% more [Spell] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3217704906",
+      "mods": [
+       {
+        "name": "Adept's",
+        "tier": "P4",
+        "level": 12,
+        "magnitudes": [
+         {
+          "min": "13",
+          "max": "15"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+81 to maximum Mana",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1050105434",
+      "mods": [
+       {
+        "name": "Opalescent",
+        "tier": "P5",
+        "level": 46,
+        "magnitudes": [
+         {
+          "min": "80",
+          "max": "89"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+5 to [Intelligence|Intelligence]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_328541901",
+      "mods": [
+       {
+        "name": "of the Pupil",
+        "tier": "S8",
+        "magnitudes": [
+         {
+          "min": "5",
+          "max": "8"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "es": 110,
+     "es_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_4052037485",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_3217704906",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_1050105434",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_328541901",
+        [
+         1
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "14d7ce730d979622e5ae4f0014b8b563ce112877704b1a53ce14809656941d8e",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T17:02:10Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 3,
+    "league": "Conquerors of Wraeclast",
+    "name": "Oblivion Pelt",
+    "typeLine": "Corsair Vest",
+    "baseType": "Corsair Vest",
+    "rarity": "Rare",
+    "ilvl": 53,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "Body Armour",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Evasion|Evasion Rating]",
+      "values": [
+       [
+        "411",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 17
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "45",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "72",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "+37 to [Evasion] Rating",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_53045048",
+      "mods": [
+       {
+        "name": "Agile",
+        "tier": "P11",
+        "magnitudes": [
+         {
+          "min": "11",
+          "max": "18"
+         }
+        ]
+       },
+       {
+        "name": "Buck's",
+        "tier": "P5",
+        "level": 16,
+        "magnitudes": [
+         {
+          "min": "7",
+          "max": "26"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "15% increased [Evasion|Evasion] Rating",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_124859000",
+      "mods": [
+       {
+        "name": "Buck's",
+        "tier": "P5",
+        "level": 16,
+        "magnitudes": [
+         {
+          "min": "14",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+93 to maximum Life",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3299347043",
+      "mods": [
+       {
+        "name": "Robust",
+        "tier": "P8",
+        "level": 38,
+        "magnitudes": [
+         {
+          "min": "80",
+          "max": "99"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+8 to [Dexterity|Dexterity]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3261801346",
+      "mods": [
+       {
+        "name": "of the Mongoose",
+        "tier": "S8",
+        "magnitudes": [
+         {
+          "min": "5",
+          "max": "8"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "17.8 Life Regeneration per second",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3325883026",
+      "mods": [
+       {
+        "name": "of Convalescence",
+        "tier": "S5",
+        "level": 47,
+        "magnitudes": [
+         {
+          "min": "13.1",
+          "max": "18"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "ev": 493,
+     "ev_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_53045048",
+        [
+         3,
+         4
+        ]
+       ],
+       [
+        "explicit.stat_124859000",
+        [
+         4
+        ]
+       ],
+       [
+        "explicit.stat_3299347043",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_3261801346",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_3325883026",
+        [
+         2
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "e15fc5965d6e17d7f0922d8448229f81b939d10743698177860e4ed22f4ced53",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T16:52:37Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 4,
+    "league": "Conquerors of Wraeclast",
+    "name": "Apocalypse Core",
+    "typeLine": "Esoteric Crossbow",
+    "baseType": "Esoteric Crossbow",
+    "rarity": "Rare",
+    "ilvl": 69,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "[Crossbow]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Physical] Damage",
+      "values": [
+       [
+        "35-106",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 9
+     },
+     {
+      "name": "Lightning Damage",
+      "values": [
+       [
+        "5-117",
+        6
+       ]
+      ],
+      "displayMode": 0,
+      "type": 10
+     },
+     {
+      "name": "[Critical|Critical Hit] Chance",
+      "values": [
+       [
+        "5.00%",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 12
+     },
+     {
+      "name": "Attacks per Second",
+      "values": [
+       [
+        "1.45",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 13
+     },
+     {
+      "name": "[Reload] Time",
+      "values": [
+       [
+        "0.95",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 97
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "61",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Strength|Str]",
+      "values": [
+       [
+        "39",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 63
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "39",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "15% chance to double [Projectile|Projectiles] of [Merging] Skills",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_2523260499",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "15",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "22% increased [Physical] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1509134228",
+      "mods": [
+       {
+        "name": "Journeyman's",
+        "tier": "P7",
+        "level": 14,
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "24"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Adds 5 to 117 [Lightning|Lightning] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3336890334",
+      "mods": [
+       {
+        "name": "Shocking",
+        "tier": "P4",
+        "level": 60,
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "8"
+         },
+         {
+          "min": "117",
+          "max": "149"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+55 to [Accuracy|Accuracy] Rating",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_691932474",
+      "mods": [
+       {
+        "name": "Journeyman's",
+        "tier": "P7",
+        "level": 14,
+        "magnitudes": [
+         {
+          "min": "21",
+          "max": "46"
+         }
+        ]
+       },
+       {
+        "name": "of Light",
+        "tier": "S2",
+        "level": 15,
+        "magnitudes": [
+         {
+          "min": "21",
+          "max": "40"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "35% reduced [Attributes|Attribute] Requirements",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3639275092",
+      "mods": [
+       {
+        "name": "of the Proficient",
+        "tier": "S1",
+        "level": 60,
+        "magnitudes": [
+         {
+          "min": "-35",
+          "max": "-35"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "10% increased [LightRadius|Light Radius]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1263695895",
+      "mods": [
+       {
+        "name": "of Light",
+        "tier": "S2",
+        "level": 15,
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "10"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "dps": 210.98,
+     "pdps": 122.52,
+     "edps": 88.45,
+     "dps_aug": true,
+     "pdps_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_1509134228",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_3336890334",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_691932474",
+        [
+         0,
+         3
+        ]
+       ],
+       [
+        "explicit.stat_3639275092",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_1263695895",
+        [
+         3
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_2523260499",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "4144106f2ca878a0ecf70e1def40bfb237834a0ce4f7123547baf1a0cf00232f",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T10:31:19Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "league": "Conquerors of Wraeclast",
+    "sockets": [],
+    "name": "Storm Material",
+    "typeLine": "Lead Trap",
+    "baseType": "Lead Trap",
+    "rarity": "Rare",
+    "ilvl": 50,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "[Trap]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Physical] Damage",
+      "values": [
+       [
+        "40-61",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 9
+     },
+     {
+      "name": "Cold Damage",
+      "values": [
+       [
+        "11-20",
+        5
+       ]
+      ],
+      "displayMode": 0,
+      "type": 10
+     },
+     {
+      "name": "[Critical|Critical Hit] Chance",
+      "values": [
+       [
+        "11.60%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 12
+     },
+     {
+      "name": "Attacks per Second",
+      "values": [
+       [
+        "1.50",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 13
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "48",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "48",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "48",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "grantedSkills": [
+     {
+      "name": "Grants Skill",
+      "values": [
+       [
+        "Shrapnel Trap",
+        25
+       ]
+      ],
+      "displayMode": 0
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "[Trap] [Rearm] time is 4 seconds",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_3394747091",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "4",
+          "max": "4"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "[Trap|Traps] have 100% [Surpassing|Surpassing Chance] to [Rearm]",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_138409382",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "100",
+          "max": "100"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "Adds 11 to 20 [Cold|Cold] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1037193709",
+      "mods": [
+       {
+        "name": "Icy",
+        "tier": "P8",
+        "level": 16,
+        "magnitudes": [
+         {
+          "min": "9",
+          "max": "13"
+         },
+         {
+          "min": "14",
+          "max": "22"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+185 to [Accuracy|Accuracy] Rating",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_691932474",
+      "mods": [
+       {
+        "name": "of Shining",
+        "tier": "S3",
+        "level": 8,
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "20"
+         }
+        ]
+       },
+       {
+        "name": "Steady",
+        "tier": "P5",
+        "level": 48,
+        "magnitudes": [
+         {
+          "min": "168",
+          "max": "236"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "5% increased [LightRadius|Light Radius]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1263695895",
+      "mods": [
+       {
+        "name": "of Shining",
+        "tier": "S3",
+        "level": 8,
+        "magnitudes": [
+         {
+          "min": "5",
+          "max": "5"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "16% increased [Critical|Critical Hit] Chance",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2375316951",
+      "mods": [
+       {
+        "name": "of Menace",
+        "tier": "S6",
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "16"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "realm": "poe2",
+      "verified": true,
+      "w": 1,
+      "h": 1,
+      "support": false,
+      "league": "Conquerors of Wraeclast",
+      "name": "",
+      "typeLine": "Shrapnel Trap",
+      "baseType": "Shrapnel Trap",
+      "ilvl": 0,
+      "identified": true,
+      "properties": [
+       {
+        "name": "[Attack], [Trigger], [Trap], [AoESkill|AoE], [Hazard]",
+        "values": [],
+        "displayMode": 0
+       },
+       {
+        "name": "Level",
+        "values": [
+         [
+          "1",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 5
+       },
+       {
+        "name": "Cost",
+        "values": [
+         [
+          "0 Mana",
+          0
+         ]
+        ],
+        "displayMode": 0
+       },
+       {
+        "name": "Cooldown Time",
+        "values": [
+         [
+          "3.00s (4 uses)",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 113
+       }
+      ],
+      "weaponRequirements": [
+       {
+        "name": "",
+        "values": [
+         [
+          "[Trap]",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 96
+       }
+      ],
+      "secDescrText": "Throw a [Trap] that sprays shards of metal when [Trigger|Triggered], damaging and [Impale|Impaling] nearby enemies.",
+      "gemTabs": [
+       {
+        "name": "Shrapnel Trap",
+        "pages": [
+         {
+          "properties": [
+           {
+            "name": "Attack Damage",
+            "values": [
+             [
+              "35%",
+              0
+             ]
+            ],
+            "displayMode": 0
+           }
+          ],
+          "stats": [
+           "150% more [Impale] [BuffMagnitude|Magnitude]",
+           "[Impale|Impales] 3 times on [Hit]",
+           "Explosion radius is 1.8 metres"
+          ],
+          "skillName": "Shrapnel Trap"
+         }
+        ]
+       },
+       {
+        "name": "Throw",
+        "pages": [
+         {
+          "skillName": "Throw"
+         }
+        ]
+       }
+      ],
+      "gemSkill": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvU2hhZG93U2hyYXBuZWxUcmFwIiwicmVhbG0iOiJwb2UyIn1d/6488c4fcde/ShadowShrapnelTrap.png",
+      "descrText": "Skills can be managed in the Skills Panel.",
+      "frameType": 4,
+      "frameTypeId": "Gem"
+     }
+    ],
+    "extended": {
+     "dps": 114,
+     "pdps": 90.75,
+     "edps": 23.25,
+     "dps_aug": true,
+     "pdps_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_1037193709",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_691932474",
+        [
+         1,
+         2
+        ]
+       ],
+       [
+        "explicit.stat_1263695895",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_2375316951",
+        [
+         0
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_3394747091",
+        [
+         1
+        ]
+       ],
+       [
+        "implicit.stat_138409382",
+        [
+         1
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "d6b63c2dfa86a20b2c1fc27febfcb1489046d58382b3d5933a495980c721db13",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T11:16:32Z",
+    "price": {
+     "type": "~price",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 1,
+    "h": 4,
+    "league": "Conquerors of Wraeclast",
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     }
+    ],
+    "name": "Victory Edge",
+    "typeLine": "Broad Spear",
+    "baseType": "Broad Spear",
+    "rarity": "Rare",
+    "ilvl": 43,
+    "identified": true,
+    "properties": [
+     {
+      "name": "[Spear]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Physical] Damage",
+      "values": [
+       [
+        "32-48",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 9
+     },
+     {
+      "name": "Cold Damage",
+      "values": [
+       [
+        "7-11",
+        5
+       ]
+      ],
+      "displayMode": 0,
+      "type": 10
+     },
+     {
+      "name": "[Critical|Critical Hit] Chance",
+      "values": [
+       [
+        "5.00%",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 12
+     },
+     {
+      "name": "Attacks per Second",
+      "values": [
+       [
+        "1.40",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 13
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "40",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Strength|Str]",
+      "values": [
+       [
+        "22",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 63
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "46",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     }
+    ],
+    "grantedSkills": [
+     {
+      "name": "Grants Skill",
+      "values": [
+       [
+        "Spear Throw",
+        25
+       ]
+      ],
+      "displayMode": 0
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "25% increased [Melee] [Strike] Range with this weapon",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_548198834",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "25",
+          "max": "25"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "Adds 7 to 11 [Cold|Cold] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1037193709",
+      "mods": [
+       {
+        "name": "Icy",
+        "tier": "P8",
+        "level": 16,
+        "magnitudes": [
+         {
+          "min": "6",
+          "max": "9"
+         },
+         {
+          "min": "10",
+          "max": "16"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "45% increased [ElementalDamage|Elemental] Damage with [Attack|Attacks]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_387439868",
+      "mods": [
+       {
+        "name": "Infusing",
+        "tier": "P5",
+        "level": 16,
+        "magnitudes": [
+         {
+          "min": "36",
+          "max": "52"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "15% reduced [Attributes|Attribute] Requirements",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3639275092",
+      "mods": [
+       {
+        "name": "of the Worthy",
+        "tier": "S5",
+        "level": 24,
+        "magnitudes": [
+         {
+          "min": "-15",
+          "max": "-15"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Grants 3 Life per Enemy [Hit]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_821021828",
+      "mods": [
+       {
+        "name": "of Restoration",
+        "tier": "S3",
+        "level": 20,
+        "magnitudes": [
+         {
+          "min": "3",
+          "max": "3"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Gain 12 Life per enemy killed",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3695891184",
+      "mods": [
+       {
+        "name": "of Triumph",
+        "tier": "S6",
+        "level": 22,
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "18"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "realm": "poe2",
+      "verified": true,
+      "w": 1,
+      "h": 1,
+      "support": false,
+      "league": "Conquerors of Wraeclast",
+      "name": "",
+      "typeLine": "Spear Throw",
+      "baseType": "Spear Throw",
+      "ilvl": 0,
+      "identified": true,
+      "properties": [
+       {
+        "name": "[Attack], [Projectile], [AoESkill|AoE], [Repeat|Repeatable]",
+        "values": [],
+        "displayMode": 0
+       },
+       {
+        "name": "Level",
+        "values": [
+         [
+          "1",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 5
+       },
+       {
+        "name": "Cost",
+        "values": [
+         [
+          "0 Mana",
+          0
+         ]
+        ],
+        "displayMode": 0
+       },
+       {
+        "name": "Attack Speed",
+        "values": [
+         [
+          "70% of base",
+          0
+         ]
+        ],
+        "displayMode": 0
+       },
+       {
+        "name": "Attack Damage",
+        "values": [
+         [
+          "125%",
+          0
+         ]
+        ],
+        "displayMode": 0
+       }
+      ],
+      "weaponRequirements": [
+       {
+        "name": "",
+        "values": [
+         [
+          "[Spear]",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 96
+       }
+      ],
+      "secDescrText": "Hurl your [Spear] with force. Consumes a [Charges|Frenzy Charge] if you have one to cause the [Spear] to explode at the end of its flight.",
+      "gemTabs": [
+       {
+        "name": "Spear Throw",
+        "pages": [
+         {
+          "skillName": "Spear Throw"
+         },
+         {
+          "properties": [
+           {
+            "name": "Attack Damage",
+            "values": [
+             [
+              "232%",
+              0
+             ]
+            ],
+            "displayMode": 0
+           }
+          ],
+          "stats": [
+           "Explosion radius is 2 metres"
+          ],
+          "skillName": "Explosion"
+         }
+        ]
+       }
+      ],
+      "gemSkill": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvSHVudHJlc3NJY2VTcGVhciIsInJlYWxtIjoicG9lMiJ9XQ/da079143ea/HuntressIceSpear.png",
+      "descrText": "Skills can be managed in the Skills Panel.",
+      "frameType": 4,
+      "frameTypeId": "Gem"
+     }
+    ],
+    "extended": {
+     "dps": 79.8,
+     "pdps": 67.2,
+     "edps": 12.6,
+     "dps_aug": true,
+     "pdps_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_1037193709",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_387439868",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_3639275092",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_821021828",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_3695891184",
+        [
+         4
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_548198834",
+        [
+         1
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "527af7dede45678227b8093e03cb880398509899c7dd6293fcaf7aad7c86d1ac",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T08:23:13Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "league": "Conquerors of Wraeclast",
+    "sockets": [],
+    "name": "Blight Device",
+    "typeLine": "Snare Trap",
+    "baseType": "Snare Trap",
+    "rarity": "Rare",
+    "ilvl": 47,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "[Trap]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Physical] Damage",
+      "values": [
+       [
+        "35-59",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 9
+     },
+     {
+      "name": "[Critical|Critical Hit] Chance",
+      "values": [
+       [
+        "10.00%",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 12
+     },
+     {
+      "name": "Attacks per Second",
+      "values": [
+       [
+        "1.84",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 13
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "45",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "38",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "38",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "grantedSkills": [
+     {
+      "name": "Grants Skill",
+      "values": [
+       [
+        "Shrapnel Trap",
+        25
+       ]
+      ],
+      "displayMode": 0
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "[Snare|Snares] targets [Hit]",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_3461972910",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "1"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "26% increased [Physical] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1509134228",
+      "mods": [
+       {
+        "name": "Reaver's",
+        "tier": "P6",
+        "level": 23,
+        "magnitudes": [
+         {
+          "min": "25",
+          "max": "34"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+116 to [Accuracy|Accuracy] Rating",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_691932474",
+      "mods": [
+       {
+        "name": "Reliable",
+        "tier": "P9",
+        "level": 13,
+        "magnitudes": [
+         {
+          "min": "33",
+          "max": "60"
+         }
+        ]
+       },
+       {
+        "name": "Reaver's",
+        "tier": "P6",
+        "level": 23,
+        "magnitudes": [
+         {
+          "min": "47",
+          "max": "72"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+18% to [CriticalDamageBonus|Critical Damage Bonus]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2694482655",
+      "mods": [
+       {
+        "name": "of Fury",
+        "tier": "S3",
+        "level": 44,
+        "magnitudes": [
+         {
+          "min": "17",
+          "max": "19"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "8% increased [Attack] Speed",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_210067635",
+      "mods": [
+       {
+        "name": "of Ease",
+        "tier": "S4",
+        "level": 11,
+        "magnitudes": [
+         {
+          "min": "8",
+          "max": "10"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "15% reduced [Attributes|Attribute] Requirements",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3639275092",
+      "mods": [
+       {
+        "name": "of the Worthy",
+        "tier": "S5",
+        "level": 24,
+        "magnitudes": [
+         {
+          "min": "-15",
+          "max": "-15"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "realm": "poe2",
+      "verified": true,
+      "w": 1,
+      "h": 1,
+      "support": false,
+      "league": "Conquerors of Wraeclast",
+      "name": "",
+      "typeLine": "Shrapnel Trap",
+      "baseType": "Shrapnel Trap",
+      "ilvl": 0,
+      "identified": true,
+      "properties": [
+       {
+        "name": "[Attack], [Trigger], [Trap], [AoESkill|AoE], [Hazard]",
+        "values": [],
+        "displayMode": 0
+       },
+       {
+        "name": "Level",
+        "values": [
+         [
+          "1",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 5
+       },
+       {
+        "name": "Cost",
+        "values": [
+         [
+          "0 Mana",
+          0
+         ]
+        ],
+        "displayMode": 0
+       },
+       {
+        "name": "Cooldown Time",
+        "values": [
+         [
+          "3.00s (4 uses)",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 113
+       }
+      ],
+      "weaponRequirements": [
+       {
+        "name": "",
+        "values": [
+         [
+          "[Trap]",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 96
+       }
+      ],
+      "secDescrText": "Throw a [Trap] that sprays shards of metal when [Trigger|Triggered], damaging and [Impale|Impaling] nearby enemies.",
+      "gemTabs": [
+       {
+        "name": "Shrapnel Trap",
+        "pages": [
+         {
+          "properties": [
+           {
+            "name": "Attack Damage",
+            "values": [
+             [
+              "35%",
+              0
+             ]
+            ],
+            "displayMode": 0
+           }
+          ],
+          "stats": [
+           "150% more [Impale] [BuffMagnitude|Magnitude]",
+           "[Impale|Impales] 3 times on [Hit]",
+           "Explosion radius is 1.8 metres"
+          ],
+          "skillName": "Shrapnel Trap"
+         }
+        ]
+       },
+       {
+        "name": "Throw",
+        "pages": [
+         {
+          "skillName": "Throw"
+         }
+        ]
+       }
+      ],
+      "gemSkill": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvU2hhZG93U2hyYXBuZWxUcmFwIiwicmVhbG0iOiJwb2UyIn1d/6488c4fcde/ShadowShrapnelTrap.png",
+      "descrText": "Skills can be managed in the Skills Panel.",
+      "frameType": 4,
+      "frameTypeId": "Gem"
+     }
+    ],
+    "extended": {
+     "dps": 103.96,
+     "pdps": 103.96,
+     "edps": 0,
+     "dps_aug": true,
+     "pdps_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_1509134228",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_691932474",
+        [
+         1,
+         3
+        ]
+       ],
+       [
+        "explicit.stat_2694482655",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_210067635",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_3639275092",
+        [
+         4
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_3461972910",
+        [
+         1
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "2950c3cb2dd138e142d53323d88e6674569a0deaa083af6ec0ef9fde257ef587",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T19:30:55Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "league": "Conquerors of Wraeclast",
+    "name": "Pandemonium Spur",
+    "typeLine": "Veteran Sabatons",
+    "baseType": "Veteran Sabatons",
+    "rarity": "Rare",
+    "ilvl": 71,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "Boots",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Armour]",
+      "values": [
+       [
+        "134",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 16
+     },
+     {
+      "name": "[Evasion|Evasion Rating]",
+      "values": [
+       [
+        "122",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 17
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "65",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Strength|Str]",
+      "values": [
+       [
+        "30",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 63
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "30",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "+64 to maximum Life",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3299347043",
+      "mods": [
+       {
+        "name": "Stout",
+        "tier": "P5",
+        "level": 33,
+        "magnitudes": [
+         {
+          "min": "60",
+          "max": "79"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "35% reduced [Attributes|Attribute] Requirements",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3639275092",
+      "mods": [
+       {
+        "name": "of the Proficient",
+        "tier": "S1",
+        "level": 60,
+        "magnitudes": [
+         {
+          "min": "-35",
+          "max": "-35"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+38% to [Resistances|Cold Resistance]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4220027924",
+      "mods": [
+       {
+        "name": "of the Ice",
+        "tier": "S2",
+        "level": 71,
+        "magnitudes": [
+         {
+          "min": "36",
+          "max": "40"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "2.9 Life Regeneration per second",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3325883026",
+      "mods": [
+       {
+        "name": "of the Lizard",
+        "tier": "S7",
+        "level": 5,
+        "magnitudes": [
+         {
+          "min": "2.1",
+          "max": "3"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "ev": 146,
+     "ev_aug": true,
+     "ar": 161,
+     "ar_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_3299347043",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_3639275092",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_4220027924",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_3325883026",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "20a74cbf4e898d2eb8fa8f9e61c1f3743a07d2f92671e8bbfd5decf00d036914",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-13T00:16:28Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "league": "Conquerors of Wraeclast",
+    "name": "Morbid Sole",
+    "typeLine": "Covered Sabatons",
+    "baseType": "Covered Sabatons",
+    "rarity": "Rare",
+    "ilvl": 50,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "Boots",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Armour]",
+      "values": [
+       [
+        "250",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 16
+     },
+     {
+      "name": "[Evasion|Evasion Rating]",
+      "values": [
+       [
+        "241",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 17
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "45",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Strength|Str]",
+      "values": [
+       [
+        "34",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 63
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "34",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "+74 to [Armour|Armour]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3484657501",
+      "mods": [
+       {
+        "name": "Durable",
+        "tier": "P1",
+        "level": 46,
+        "magnitudes": [
+         {
+          "min": "72",
+          "max": "85"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+78 to [Evasion] Rating",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_53045048",
+      "mods": [
+       {
+        "name": "Durable",
+        "tier": "P1",
+        "level": 46,
+        "magnitudes": [
+         {
+          "min": "65",
+          "max": "78"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "47% increased [Armour|Armour] and [Evasion|Evasion]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2451402625",
+      "mods": [
+       {
+        "name": "Fencer's",
+        "tier": "P5",
+        "level": 33,
+        "magnitudes": [
+         {
+          "min": "43",
+          "max": "55"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+83 to maximum Mana",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1050105434",
+      "mods": [
+       {
+        "name": "Opalescent",
+        "tier": "P3",
+        "level": 46,
+        "magnitudes": [
+         {
+          "min": "80",
+          "max": "89"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "37% reduced [Shock|Shock] duration on you",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_99927264",
+      "mods": [
+       {
+        "name": "of Earthing",
+        "tier": "S5",
+        "level": 20,
+        "magnitudes": [
+         {
+          "min": "36",
+          "max": "40"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "ev": 289,
+     "ev_aug": true,
+     "ar": 300,
+     "ar_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_3484657501",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_53045048",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_2451402625",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_1050105434",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_99927264",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "4f1b12ccc2c0b76fe69028a5618885316e0ad5fd202b9b872e478e8b02e94fff",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T20:03:44Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 1,
+    "h": 4,
+    "league": "Conquerors of Wraeclast",
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     }
+    ],
+    "name": "Corruption Edge",
+    "typeLine": "Seaglass Spear",
+    "baseType": "Seaglass Spear",
+    "rarity": "Rare",
+    "ilvl": 53,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "[Spear]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Physical] Damage",
+      "values": [
+       [
+        "26-49",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 9
+     },
+     {
+      "name": "[ElementalDamage|Elemental] Damage",
+      "values": [
+       [
+        "23-35",
+        4
+       ],
+       [
+        "18-29",
+        5
+       ]
+      ],
+      "displayMode": 0,
+      "type": 10
+     },
+     {
+      "name": "[Critical|Critical Hit] Chance",
+      "values": [
+       [
+        "7.50%",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 12
+     },
+     {
+      "name": "Attacks per Second",
+      "values": [
+       [
+        "1.68",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 13
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "51",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Strength|Str]",
+      "values": [
+       [
+        "29",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 63
+     },
+     {
+      "name": "[Dexterity|Dex]",
+      "values": [
+       [
+        "71",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 64
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "50",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "grantedSkills": [
+     {
+      "name": "Grants Skill",
+      "values": [
+       [
+        "Spear Throw",
+        25
+       ]
+      ],
+      "displayMode": 0
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "[Strike|Strikes] are [AncestralBoost|Ancestrally Boosted], no more than once every 6 seconds",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_515817883",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "6",
+          "max": "6"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "Adds 23 to 35 [Fire|Fire] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_709508406",
+      "mods": [
+       {
+        "name": "Flaming",
+        "tier": "P6",
+        "level": 46,
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "24"
+         },
+         {
+          "min": "32",
+          "max": "37"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Adds 18 to 29 [Cold|Cold] Damage",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1037193709",
+      "mods": [
+       {
+        "name": "Freezing",
+        "tier": "P6",
+        "level": 46,
+        "magnitudes": [
+         {
+          "min": "17",
+          "max": "20"
+         },
+         {
+          "min": "26",
+          "max": "32"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+138 to [Accuracy|Accuracy] Rating",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_691932474",
+      "mods": [
+       {
+        "name": "Consistent",
+        "tier": "P5",
+        "level": 36,
+        "magnitudes": [
+         {
+          "min": "124",
+          "max": "167"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "8% increased [Attack] Speed",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_210067635",
+      "mods": [
+       {
+        "name": "of Ease",
+        "tier": "S7",
+        "level": 11,
+        "magnitudes": [
+         {
+          "min": "8",
+          "max": "10"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Gain 10 Life per enemy killed",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3695891184",
+      "mods": [
+       {
+        "name": "of Triumph",
+        "tier": "S6",
+        "level": 22,
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "18"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "realm": "poe2",
+      "verified": true,
+      "w": 1,
+      "h": 1,
+      "support": false,
+      "league": "Conquerors of Wraeclast",
+      "name": "",
+      "typeLine": "Spear Throw",
+      "baseType": "Spear Throw",
+      "ilvl": 0,
+      "identified": true,
+      "properties": [
+       {
+        "name": "[Attack], [Projectile], [AoESkill|AoE], [Repeat|Repeatable]",
+        "values": [],
+        "displayMode": 0
+       },
+       {
+        "name": "Level",
+        "values": [
+         [
+          "1",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 5
+       },
+       {
+        "name": "Cost",
+        "values": [
+         [
+          "0 Mana",
+          0
+         ]
+        ],
+        "displayMode": 0
+       },
+       {
+        "name": "Attack Speed",
+        "values": [
+         [
+          "70% of base",
+          0
+         ]
+        ],
+        "displayMode": 0
+       },
+       {
+        "name": "Attack Damage",
+        "values": [
+         [
+          "125%",
+          0
+         ]
+        ],
+        "displayMode": 0
+       }
+      ],
+      "weaponRequirements": [
+       {
+        "name": "",
+        "values": [
+         [
+          "[Spear]",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 96
+       }
+      ],
+      "secDescrText": "Hurl your [Spear] with force. Consumes a [Charges|Frenzy Charge] if you have one to cause the [Spear] to explode at the end of its flight.",
+      "gemTabs": [
+       {
+        "name": "Spear Throw",
+        "pages": [
+         {
+          "skillName": "Spear Throw"
+         },
+         {
+          "properties": [
+           {
+            "name": "Attack Damage",
+            "values": [
+             [
+              "232%",
+              0
+             ]
+            ],
+            "displayMode": 0
+           }
+          ],
+          "stats": [
+           "Explosion radius is 2 metres"
+          ],
+          "skillName": "Explosion"
+         }
+        ]
+       }
+      ],
+      "gemSkill": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1NraWxsSWNvbnMvSHVudHJlc3NJY2VTcGVhciIsInJlYWxtIjoicG9lMiJ9XQ/da079143ea/HuntressIceSpear.png",
+      "descrText": "Skills can be managed in the Skills Panel.",
+      "frameType": 4,
+      "frameTypeId": "Gem"
+     }
+    ],
+    "extended": {
+     "dps": 163.8,
+     "pdps": 75.6,
+     "edps": 88.2,
+     "dps_aug": true,
+     "pdps_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_709508406",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_1037193709",
+        [
+         4
+        ]
+       ],
+       [
+        "explicit.stat_691932474",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_210067635",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_3695891184",
+        [
+         2
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_515817883",
+        [
+         1
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "bb24ab9a90338eb9a42e8edba8072807b8acc88aee9bcf0b69e54ee938a04a31",
+   "listing": {
+    "method": "psapi",
+    "indexed": "2026-12-12T22:54:52Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "alch"
+    }
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "league": "Conquerors of Wraeclast",
+    "name": "Wrath Goad",
+    "typeLine": "Studded Sandals",
+    "baseType": "Studded Sandals",
+    "rarity": "Rare",
+    "ilvl": 69,
+    "identified": true,
+    "note": "~b/o 1 alch",
+    "properties": [
+     {
+      "name": "Boots",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Quality]",
+      "values": [
+       [
+        "+8%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 6
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "151",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "54",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "61",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "+48 to maximum [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4052037485",
+      "mods": [
+       {
+        "name": "Blazing",
+        "tier": "P1",
+        "level": 54,
+        "magnitudes": [
+         {
+          "min": "48",
+          "max": "60"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "32% increased [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4015621042",
+      "mods": [
+       {
+        "name": "Naga's",
+        "tier": "P3",
+        "level": 48,
+        "magnitudes": [
+         {
+          "min": "27",
+          "max": "32"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+82 to maximum Mana",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1050105434",
+      "mods": [
+       {
+        "name": "Opalescent",
+        "tier": "P3",
+        "level": 46,
+        "magnitudes": [
+         {
+          "min": "80",
+          "max": "89"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "15% reduced [Attributes|Attribute] Requirements",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3639275092",
+      "mods": [
+       {
+        "name": "of the Worthy",
+        "tier": "S5",
+        "level": 24,
+        "magnitudes": [
+         {
+          "min": "-15",
+          "max": "-15"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+25% to [Resistances|Lightning Resistance]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1671376347",
+      "mods": [
+       {
+        "name": "of the Thunderhead",
+        "tier": "S5",
+        "level": 37,
+        "magnitudes": [
+         {
+          "min": "21",
+          "max": "25"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+150 to [StunThreshold|Stun Threshold]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_915769802",
+      "mods": [
+       {
+        "name": "of Granite Skin",
+        "tier": "S6",
+        "level": 36,
+        "magnitudes": [
+         {
+          "min": "98",
+          "max": "124"
+         }
+        ]
+       },
+       {
+        "name": "Naga's",
+        "tier": "P3",
+        "level": 48,
+        "magnitudes": [
+         {
+          "min": "41",
+          "max": "63"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "es": 168,
+     "es_aug": true,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_4052037485",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_4015621042",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_1050105434",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_3639275092",
+        [
+         4
+        ]
+       ],
+       [
+        "explicit.stat_1671376347",
+        [
+         5
+        ]
+       ],
+       [
+        "explicit.stat_915769802",
+        [
+         0,
+         2
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

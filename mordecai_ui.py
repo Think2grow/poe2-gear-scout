@@ -19,6 +19,7 @@ WELCOME = [
     ("li", "Paste an item (Ctrl+C in game, then Ctrl+V here) and ask if it's worth wearing."),
     ("li", "Press Paste guide and paste a guide from the web; Mordecai will follow it."),
     ("li", "Ask for a new build (\"I want a tanky minion build\"), or paste a guide's link here to switch to it."),
+    ("li", "Find me a 10%+ upgrade for my gloves under 20 exalted."),
 ]
 
 TOOL_WORDS = {
@@ -37,6 +38,7 @@ TOOL_WORDS = {
     "set_build_goal": "remembering your build",
     "save_guide": "saving the guide",
     "propose_build_profile": "preparing a build for Gear Scout",
+    "find_trade_upgrades": "searching the trade site and scoring the listings",
 }
 
 INLINE = re.compile(r"(\*\*[^*\n]+?\*\*|`[^`\n]+`|\*[^*\s][^*\n]*?\*)")
@@ -624,6 +626,8 @@ class MordecaiTab:
             self.note(f"Guide saved: {payload.get('title') or self.session.guide_title()} (Paste guide shows it).")
         elif kind == "profile":
             self._profile_card(payload)
+        elif kind == "trade":
+            self._trade_card(payload)
 
     def _profile_card(self, prof):
         """"Use <title> in Gear Scout?" with Use it / Not now. Nothing is written or switched before Use it."""
@@ -668,6 +672,74 @@ class MordecaiTab:
                            T.mark_set("livestart", "end-1c")))
         self.session.transcript.append(("note", f"Mordecai proposed a build for Gear Scout: {prof['title']}."))
         self.cards.append({"frame": card, "profile": prof, "use": use, "later": later})
+        self._scroll_end()
+        return card
+
+    @staticmethod
+    def trade_row_text(n, r):
+        """'1. Doom Song (Recurve Bow) · +14.2% damage · +1.5% life/ES · 5 exalted (~5 ex)'."""
+        sign = lambda v: f"{'+' if v > 0 else ''}{v:g}%"
+        price = r.get("price") or "no price"
+        if r.get("price_ex") is not None and not price.endswith(" exalted"):
+            price += f" (~{r['price_ex']:g} ex)"
+        name = r["name"] + (f" ({r['base']})" if r.get("base") and r["base"] != r["name"] else "")
+        return (f"{n}. {name} · {sign(r['damage_pct'])} damage · {sign(r['defense_pct'])} life/ES · {price}")
+
+    def _trade_card(self, res):
+        """Trade results: one row per listing (click copies its name) and Open on trade site."""
+        tk, C, F = self.tk, self.C, self.F
+        import webbrowser
+        if self.live["in_text"]:
+            self._text_end()
+        if self.live.get("all", "").strip():
+            self.session.transcript.append(("m", self.live["all"].strip()))
+            self.live["all"] = ""
+        rows = res.get("results") or []
+        pct = res.get("min_upgrade_pct") or 0
+        slot = res.get("slot") or "that slot"
+        if rows:
+            title = f"Trade: {res.get('matching', len(rows))} of {res.get('checked', 0)} listings are a {pct:g}%+ upgrade ({slot})"
+        else:
+            title = f"Trade: no {pct:g}%+ upgrade in {res.get('checked', 0)} listings ({slot})"
+        card = tk.Frame(self.T, bg=C["inset"], highlightthickness=1, highlightbackground=C["gold"], padx=12, pady=9)
+        tk.Label(card, text=title, bg=C["inset"], fg=C["head"], font=(F["body"][0], F["body"][1], "bold"),
+                 anchor="w").pack(fill="x")
+        msg = tk.Label(card, text="", bg=C["inset"], fg=C["dim"], font=F["small"], anchor="w", justify="left")
+
+        def copy(name):
+            try:
+                self.root.clipboard_clear()
+                self.root.clipboard_append(name)
+                msg.config(text=f"Copied: {name}")
+            except Exception:
+                pass
+        labels = []
+        for n, r in enumerate(rows, 1):
+            good = r.get("verdict") == "UPGRADE" and not r.get("warnings")
+            lb = tk.Label(card, text=self.trade_row_text(n, r), bg=C["inset"], fg=C["good"] if good else C["mid"],
+                          font=F["small"], anchor="w", justify="left", cursor="hand2", wraplength=560)
+            lb.pack(fill="x", pady=(2, 0))
+            lb.bind("<Button-1>", lambda e, nm=r["name"]: copy(nm))
+            labels.append(lb)
+        tk.Label(card, text=("Click a row to copy its name. " if rows else "") +
+                 "% = Gear Scout's estimate with the item swapped into your gear.", bg=C["inset"], fg=C["dim"],
+                 font=F["small"], anchor="w", justify="left", wraplength=560).pack(fill="x", pady=(4, 6))
+        row = tk.Frame(card, bg=C["inset"]); row.pack(fill="x")
+        url = res.get("url")
+
+        def open_site():
+            opener = self.ctx.get("open_url") or webbrowser.open
+            try:
+                opener(url)
+            except Exception:
+                msg.config(text=f"Open this link: {url}")
+        if url:
+            self.ctx["button"](row, "Open on trade site", open_site, padx=(0, 6))
+        msg.pack(fill="x", pady=(4, 0))
+        self._w(lambda T: (T.window_create("end", window=card, padx=12, pady=4), T.insert("end", "\n"),
+                           T.mark_set("livestart", "end-1c")))
+        self.session.transcript.append(("note", title + (f": {url}" if url else "")))
+        self.cards.append({"frame": card, "trade": res, "rows": labels, "open": open_site, "copy": copy})
         self._scroll_end()
         return card
 

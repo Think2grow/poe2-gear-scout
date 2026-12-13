@@ -1,5 +1,6 @@
 """
-Find an upgrade on the official Path of Exile 2 trade site.
+Find an upgrade on the official Path of Exile 2 trade site (Mordecai's find_trade_upgrades tool and the
+Crafting tab's "Find a base on trade").
 
 How it works (the method of Exiled Exchange 2, https://github.com/Kvan7/Exiled-Exchange-2, MIT,
 see THIRD_PARTY_NOTICES.txt): every mod text is matched to the trade site's own stat id from
@@ -16,6 +17,9 @@ Network rules:
   (no login, no cookies, no POESESSID, no account or character names).
 - One search per click, never more often than MIN_GAP seconds, and the trade site's own
   X-Rate-Limit-* / Retry-After headers are obeyed (RateLimited says how long to wait).
+- Listing fetches (find_scored_upgrades) have their own limiter: at most MAX_FETCH_CALLS calls of
+  10 listings per search, never closer than FETCH_GAP seconds, the fetch policy's headers obeyed;
+  a 429 stops the fetching (no retry) and what was already fetched is scored.
 - The stat list is cached in trade_stats_cache.json and refreshed once a week.
 - Every call has a timeout. Nothing here touches Tk: the GUI runs it on a worker thread.
 """
@@ -32,12 +36,17 @@ import urllib.request
 HOST = "www.pathofexile.com"
 STATS_URL = f"https://{HOST}/api/trade2/data/stats"
 SEARCH_URL = f"https://{HOST}/api/trade2/search/poe2/{{league}}"
+FETCH_URL = f"https://{HOST}/api/trade2/fetch/{{ids}}?query={{id}}&realm=poe2"
 RESULTS_URL = f"https://{HOST}/trade2/search/poe2/{{league}}/{{id}}"
 USER_AGENT = "PoE2-Gear-Scout"
 TIMEOUT = 10                       # seconds per request
 CACHE_FILE = "trade_stats_cache.json"
 STATS_MAX_AGE = 7 * 86400          # refresh the stat list once a week
 MIN_GAP = 5.0                      # at most one search per 5 s from this app (EE2's default rule)
+FETCH_GAP = 1.0                    # at most one listing fetch per second (the site allows 12 per 4 s)
+FETCH_IDS = 10                     # listings per fetch call (the site's maximum)
+MAX_FETCH_CALLS = 4                # so at most 40 listings are fetched and scored per search
+MAX_SLEEP = 6.0                    # a worker waits out a limit this short; longer = "try again in N s"
 KEEP_GROUPS = ("pseudo", "explicit")
 
 # ---------------------------------------------------------------- errors
@@ -148,7 +157,8 @@ PSEUDO_TEXT = {
 # ---------------------------------------------------------------- network
 
 _lock = threading.Lock()
-_limit = {"until": 0.0, "last": 0.0}
+_limit = {"until": 0.0, "last": 0.0}        # searches
+_flimit = {"until": 0.0, "last": 0.0}       # listing fetches (a separate policy on the trade site)
 _leagues = {"list": None, "at": 0.0}
 
 
@@ -226,12 +236,13 @@ def limit_wait(headers):
     return wait
 
 
-def note_headers(headers, now=None):
+def note_headers(headers, now=None, lim=None):
     now = time.time() if now is None else now
+    lim = _limit if lim is None else lim
     w = limit_wait(headers)
     with _lock:
         if w > 0:
-            _limit["until"] = max(_limit["until"], now + w)
+            lim["until"] = max(lim["until"], now + w)
 
 
 def wait_needed(now=None):
@@ -241,9 +252,17 @@ def wait_needed(now=None):
         return max(0.0, _limit["until"] - now, _limit["last"] + MIN_GAP - now)
 
 
+def fetch_wait_needed(now=None):
+    """Seconds until a listing fetch is allowed (0 = go)."""
+    now = time.time() if now is None else now
+    with _lock:
+        return max(0.0, _flimit["until"] - now, _flimit["last"] + FETCH_GAP - now)
+
+
 def reset_limits():
     with _lock:
         _limit.update(until=0.0, last=0.0)
+        _flimit.update(until=0.0, last=0.0)
 
 
 def search(query, league, request=None, now=None):
@@ -268,8 +287,33 @@ def search(query, league, request=None, now=None):
     qid = doc.get("id")
     if not qid:
         raise TradeError("Trade site gave no search id")
-    return {"id": qid, "total": int(doc.get("total") or len(doc.get("result") or [])),
-            "url": results_url(league, qid)}
+    ids = [x for x in (doc.get("result") or []) if isinstance(x, str)]
+    return {"id": qid, "total": int(doc.get("total") or len(ids)), "url": results_url(league, qid), "ids": ids}
+
+
+def fetch(ids, qid, request=None, now=None):
+    """GET one batch of listings (up to FETCH_IDS) for a search. Returns the "result" list.
+    Raises RateLimited (nothing sent) when the fetch limiter says wait, or on a 429."""
+    ids = [i for i in ids if isinstance(i, str) and re.fullmatch(r"[0-9a-fA-F]{16,128}", i)][:FETCH_IDS]
+    if not ids:
+        return []
+    w = fetch_wait_needed(now)
+    if w > 0:
+        raise RateLimited(w)
+    with _lock:
+        _flimit["last"] = time.time() if now is None else now
+    url = FETCH_URL.format(ids=",".join(ids), id=urllib.parse.quote(str(qid), safe=""))
+    try:
+        doc, headers = (request or _request)(url)
+    except RateLimited as ex:
+        with _lock:
+            _flimit["until"] = max(_flimit["until"], (time.time() if now is None else now) + ex.wait)
+        raise
+    note_headers(headers, now, _flimit)
+    if not isinstance(doc, dict) or doc.get("error"):
+        msg = ((doc or {}).get("error") or {}).get("message", "no answer") if isinstance(doc, dict) else "no answer"
+        raise TradeError(f"Trade site said: {msg}")
+    return [r for r in (doc.get("result") or []) if isinstance(r, dict)]
 
 
 def results_url(league, qid):
@@ -693,14 +737,14 @@ def _solve(chosen, need, required=()):
     return chosen, min(3, len(chosen)), F_MAX, False
 
 
-def build_upgrade_plan(G, C, state, slot, stats, league):
+def build_upgrade_plan(G, C, state, slot, stats, league, margin=None):
     """The search for a better item in this slot. Returns a plan dict:
     {"query": trade API body, "preview": one line for the window, "terms", "musts", "k", "f",
      "need", "reachable", "slot", "category"} or {"error": text}.
 
     The logic, so that what the trade site lists is likely an upgrade:
     1. Value every stat for this slot with the Gear tab's model (stat_terms).
-    2. need = points the worn item is worth over a bare base + UPGRADE margin (UP_PTS).
+    2. need = points the worn item is worth over a bare base + UPGRADE margin (UP_PTS, or `margin`).
     3. Must-haves go in an "and" group: Deadeye boots keep at least the worn movement speed;
        an element that would fall below your resistance target without the worn item keeps
        at least the shortfall. Their points count toward `need`.
@@ -725,7 +769,7 @@ def build_upgrade_plan(G, C, state, slot, stats, league):
     blank = scorer.lines_score([])
     # Scorer scores against the worn set: the worn item itself is 0, a bare base is `blank`.
     # So the worn item's mods are worth -blank, and a listing must bring that plus UP_PTS.
-    need = -blank + G.UP_PTS
+    need = -blank + (G.UP_PTS if margin is None else margin)
     musts = []
 
     # attack builds (the Deadeye): never trade away movement speed on boots
@@ -905,3 +949,367 @@ def find_base(G, C, base_name, min_ilvl, app_dir, request=None, leagues=None):
         return {"error": str(ex), "limited": True}
     except TradeError as ex:
         return {"error": str(ex)}
+
+
+# ---------------------------------------------------------------- scored upgrades (Mordecai's find_trade_upgrades)
+#
+# One search built like build_upgrade_plan (the stats worth the most to this build, minimums set so a
+# match beats the worn item), then up to MAX_FETCH_CALLS fetches of 10 listings, cheapest first. Each
+# listing becomes Ctrl+C item text (to_item_text) and is scored by the Gear tab's own engine against the
+# worn set with it swapped in (score_in_slot). What is measured:
+#
+#   damage_pct  = change of the build's damage model (attack_damage / caster_mult / minion / aura, the
+#                 same functions the Gear tab uses) for the whole worn set with the listing swapped in.
+#   defense_pct = change of the life + energy shield pool: (change in life x W_LIFE + change in ES x W_ES)
+#                 / (character Life x W_LIFE + character ES x W_ES). Character numbers come from the
+#                 Path of Building import when there is one (else the build's typical defaults), and the
+#                 weights are the build's (ES counts fully for ES builds, life counts 0 for CI).
+#   points      = the Gear tab's points for the swap (about 1 point per life, 12+ = UPGRADE).
+#
+# min_upgrade_pct applies to the slot's primary measure (primary_measure): damage for the weapon slot
+# and for a quiver or focus off hand; for every other slot (armour, jewelry, belt, shields) the larger
+# of damage_pct and defense_pct. A listing must also be worth more than 0 points overall, so a damage
+# gain that costs more than it brings (lost resistances, life) is not offered.
+
+DAMAGE_OFFHANDS = ("quivers", "foci")
+CATEGORY_LINE = {}                     # trade category -> the game's "Item Class:" line
+for _c, _cat in CATEGORY.items():
+    CATEGORY_LINE.setdefault(_cat, _c.title())
+# Trade site currency ids -> the names Gear Scout prices (craft.price: prices.json, poe.ninja, defaults)
+CURRENCY_NAME = {"exalted": "Exalted Orb", "divine": "Divine Orb", "chaos": "Chaos Orb", "alch": "Orb of Alchemy",
+                 "regal": "Regal Orb", "annul": "Orb of Annulment", "transmute": "Orb of Transmutation",
+                 "aug": "Orb of Augmentation", "vaal": "Vaal Orb", "chance": "Orb of Chance",
+                 "greater-exalted-orb": "Greater Exalted Orb", "perfect-exalted-orb": "Perfect Exalted Orb",
+                 "greater-chaos-orb": "Greater Chaos Orb", "perfect-chaos-orb": "Perfect Chaos Orb",
+                 "greater-regal-orb": "Greater Regal Orb", "perfect-regal-orb": "Perfect Regal Orb",
+                 "fracturing-orb": "Fracturing Orb", "mirror": "Mirror of Kalandra"}
+FALLBACK_EX = {"Exalted Orb": 1.0, "Divine Orb": 62.5}     # if no price is known (built-in, 2026-12-12)
+MARKUP_RE = re.compile(r"\[([^\]|]*)\|([^\]]*)\]|\[([^\]]*)\]")
+MOD_KEYS = (("enchantMods", " (enchant)"), ("runeMods", " (rune)"), ("implicitMods", " (implicit)"))
+EXPLICIT_KEYS = (("fracturedMods", " (fractured)"), ("explicitMods", ""), ("desecratedMods", " (desecrated)"),
+                 ("craftedMods", " (crafted)"))
+
+
+def unmark(text):
+    """'+48 to maximum [EnergyShield|Energy Shield]' -> '+48 to maximum Energy Shield'."""
+    return MARKUP_RE.sub(lambda m: m.group(2) if m.group(2) is not None else m.group(3), str(text or ""))
+
+
+def _mod_lines(mods, tag=""):
+    out = []
+    for m in mods or []:
+        text = m.get("description") if isinstance(m, dict) else m
+        for line in unmark(text).split("\n"):
+            line = line.strip()
+            if line:
+                out.append(line + tag)
+    return out
+
+
+def to_item_text(entry, class_line):
+    """One fetched listing ({"item": {...}, "listing": {...}}) as the text the game puts on the clipboard
+    with Ctrl+C, so parse_item and the scorer read it exactly like a copied item. Only the item is used:
+    nothing about the seller. Returns None for items Gear Scout can't score (unidentified, no base)."""
+    it = (entry or {}).get("item") if isinstance(entry, dict) else None
+    if not isinstance(it, dict) or it.get("identified") is False:
+        return None
+    base = unmark(it.get("baseType") or it.get("typeLine") or "").strip()
+    if not base:
+        return None
+    rarity = str(it.get("rarity") or it.get("frameTypeId") or "Rare").strip().title()
+    name = unmark(it.get("name") or "").strip()
+    head = [f"Item Class: {class_line}", f"Rarity: {rarity}"]
+    if rarity == "Magic":
+        head.append(unmark(it.get("typeLine") or base))
+    elif rarity == "Normal" or not name:
+        head.append(base)
+    else:
+        head += [name, base]
+    secs = [head]
+    props = []
+    for p in it.get("properties") or []:
+        vals = [str(v[0]) for v in (p.get("values") or []) if isinstance(v, (list, tuple)) and v]
+        pname = unmark(p.get("name") or "").strip()
+        if not vals or not pname:
+            continue                              # the item class line ("Gloves", "[Bow]")
+        if "{0}" in pname:
+            for i, v in enumerate(vals):
+                pname = pname.replace("{%d}" % i, v)
+            props.append(pname)
+        else:
+            props.append(f"{pname}: {', '.join(vals)}")
+    if props:
+        secs.append(props)
+    req = []
+    for r in it.get("requirements") or []:
+        vals = [str(v[0]) for v in (r.get("values") or []) if isinstance(v, (list, tuple)) and v]
+        if vals:
+            rn = unmark(r.get("name") or "")
+            req.append(f"{rn} {vals[0]}" if rn == "Level" else f"{vals[0]} {rn}")
+    if req:
+        secs.append(["Requires: " + ", ".join(req)])
+    try:
+        secs.append([f"Item Level: {int(it.get('ilvl'))}"])
+    except (TypeError, ValueError):
+        pass
+    for key, tag in MOD_KEYS:
+        lines = _mod_lines(it.get(key), tag)
+        if lines:
+            secs.append(lines)
+    explicit = [l for key, tag in EXPLICIT_KEYS for l in _mod_lines(it.get(key), tag)]
+    if explicit:
+        secs.append(explicit)
+    if it.get("corrupted"):
+        secs.append(["Corrupted"])
+    return "\n--------\n".join("\n".join(s) for s in secs) + "\n"
+
+
+def listing_price(entry):
+    """{"amount", "currency"} of a listing's asking price, or None."""
+    pr = (((entry or {}).get("listing") or {}).get("price")) if isinstance(entry, dict) else None
+    if not isinstance(pr, dict):
+        return None
+    try:
+        amount = float(pr.get("amount"))
+    except (TypeError, ValueError):
+        return None
+    cur = str(pr.get("currency") or "").strip()
+    if not cur or not amount > 0:
+        return None
+    return {"amount": amount, "currency": cur}
+
+
+def to_exalted(price, price_ex=None):
+    """Approximate price in Exalted Orbs (Gear Scout's prices: prices.json, then poe.ninja, then the
+    built-in defaults), or None for a currency it has no price for."""
+    if not price:
+        return None
+    name = CURRENCY_NAME.get(price["currency"], price["currency"])
+    each = 0.0
+    if price_ex:
+        try:
+            each = float(price_ex(name) or 0.0)
+        except Exception:
+            each = 0.0
+    if not each > 0:
+        each = FALLBACK_EX.get(name, 0.0)
+    return round(price["amount"] * each, 2) if each > 0 else None
+
+
+DAMAGE_CATEGORIES = tuple(CATEGORY[c] for c in DAMAGE_OFFHANDS)
+
+
+def primary_measure(G, slot, category=None):
+    """"damage" for the weapon slot and a quiver or focus off hand; "best" (the larger of damage and
+    defense) for every other slot, shields and bucklers included. category: the trade category being
+    searched (decides the off hand); without it, every off-hand class the build uses must be a quiver
+    or focus."""
+    K = getattr(G, "K", None) or {}
+    if slot == G.PROF["weapon"]:
+        return "damage"
+    if slot == G.PROF["offhand"]:
+        if category:
+            return "damage" if category in DAMAGE_CATEGORIES else "best"
+        classes = [c for c in (K.get("offhand_classes") or []) if c not in K.get("wrong_offhand", ())]
+        if classes and all(c in DAMAGE_OFFHANDS for c in classes):
+            return "damage"
+    return "best"
+
+
+def _guess_category(G, state, slot, item_class=None):
+    """The category a search for this slot will use (before the plan is built)."""
+    if item_class and item_class in WEAPON_CLASS_INFO:
+        return WEAPON_CLASS_INFO[item_class][2]
+    raw = (state.get("equipped") or {}).get(slot)
+    worn = G.parse_item(raw) if raw else None
+    if worn and not G.is_wrong_offhand(worn):
+        return CATEGORY.get(worn["class"].lower())
+    line = slot_class(G, slot)[0]
+    return CATEGORY.get(line.lower()) if line else None
+
+
+def defense_pool(G):
+    """The life + ES pool defense_pct is measured against (weighted the way the build values them)."""
+    return max(0.0, G.CHAR.get("Life", 0.0)) * G.W_LIFE + max(0.0, G.CHAR.get("EnergyShield", 0.0)) * G.W_ES
+
+
+def score_in_slot(G, state, item, slot):
+    """Score one parsed item in one slot (Ring 1 / Ring 2 for rings) with the Gear tab's engine.
+    Returns {"damage_pct", "defense_pct", "points", "verdict", "warnings", "life", "es"} or None when
+    the item doesn't go in that slot."""
+    if not item or not G.is_build_gear(item):
+        return None
+    cur = G.worn_set(state)
+    if item["slot"] == "Ring":
+        if slot not in ("Ring 1", "Ring 2"):
+            return None
+        old, new = cur.get(slot), dict(cur, **{slot: item})
+    else:
+        if item["slot"] != slot:
+            return None
+        _cur, trials = G.trial_sets(item, state)
+        _lab, old, new = trials[0]
+    target, base, res_now = G.res_target(state), G.gear_base_res(state), G.current_res(state)
+    pts, dmg_pct, pa, pb, _parts = G.compare_sets(cur, new, base, target)
+    warn = G._swap_warnings(item, item["slot"], old, pa, pb, res_now, target)
+    d_life, d_es = pb["life"] - pa["life"], pb["es"] - pa["es"]
+    pool = defense_pool(G)
+    def_pct = 100.0 * (d_life * G.W_LIFE + d_es * G.W_ES) / pool if pool > 0 else 0.0
+    return {"damage_pct": round(dmg_pct, 1), "defense_pct": round(def_pct, 1), "points": round(pts, 1),
+            "verdict": G._swap_word(pts, warn), "warnings": warn, "life": round(d_life), "es": round(d_es)}
+
+
+def upgrade_pct(score, measure):
+    return score["damage_pct"] if measure == "damage" else max(score["damage_pct"], score["defense_pct"])
+
+
+def rank(rows, min_pct, measure, sort="upgrade", max_price_ex=None):
+    """Listings that clear the bar, best first. rows: dicts with a "score" and "price_ex".
+    The bar: upgrade_pct >= min_pct on the slot's primary measure, points > 0, and (with a budget)
+    an exalted price at or under it. sort "upgrade": biggest upgrade_pct first, cheaper first on ties;
+    "value": upgrade_pct per exalted (a price under 1 ex counts as 1 ex; unknown prices last)."""
+    keep = []
+    for r in rows:
+        s = r.get("score")
+        if not s or s["points"] <= 0 or upgrade_pct(s, measure) < min_pct:
+            continue
+        if max_price_ex is not None and r.get("price_ex") is not None and r["price_ex"] > max_price_ex:
+            continue
+        keep.append(r)
+    big = float("inf")
+    if sort == "value":
+        keep.sort(key=lambda r: (r.get("price_ex") is None,
+                                 -upgrade_pct(r["score"], measure) / max(r.get("price_ex") or 1.0, 1.0),
+                                 r.get("price_ex") if r.get("price_ex") is not None else big))
+    else:
+        keep.sort(key=lambda r: (-upgrade_pct(r["score"], measure),
+                                 r.get("price_ex") if r.get("price_ex") is not None else big))
+    return keep
+
+
+def pct_margin(G, slot, min_pct, category=None):
+    """Points the search asks a listing to beat the worn item by, from min_upgrade_pct: the points
+    that much more damage is worth (DMG_PTS per 1% more, compounded), or for slots judged on either
+    measure the smaller of that and the points that much more life/ES is worth. Three quarters of it,
+    so the search stays a little broader than the bar the scored listings must clear."""
+    if min_pct <= 0:
+        return G.UP_PTS
+    dmg = G.DMG_PTS * 100 * math.log(1 + min_pct / 100.0)
+    if primary_measure(G, slot, category) != "damage":
+        pool = defense_pool(G) * getattr(G, "DEF_SCALE", 1.0)
+        if pool > 0:
+            dmg = min(dmg, pool * min_pct / 100.0)
+    return max(G.UP_PTS, 0.75 * dmg)
+
+
+def _short_mods(item, n=6):
+    return [m if len(m) <= 70 else m[:67] + "..." for m in item["mods"][:n]]
+
+
+def _price_text(price):
+    if not price:
+        return "no price"
+    a = price["amount"]
+    return f"{a:g} {price['currency']}"
+
+
+def find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex=None, item_class=None,
+                         limit=8, sort="upgrade", request=None, leagues=None, price_ex=None,
+                         clock=time.time, sleep=time.sleep, max_fetch_calls=MAX_FETCH_CALLS):
+    """Search the trade site for this slot and score every listing fetched. Worker thread only.
+    Returns {"slot", "league", "url", "measure", "checked", "matching", "results": [...], ...} or
+    {"error", "limited"?}. Listings carry only item data and the price: never the seller."""
+    if slot == "Ring":
+        slot = weaker_ring(G, C, state)
+    w = wait_needed(clock())
+    if w > MAX_SLEEP:
+        return {"error": str(RateLimited(w)), "limited": True}
+    try:
+        stats = load_stats(app_dir, request=request)
+        league = pick_league(app_dir, fetch=leagues)
+        guess = _guess_category(G, state, slot, item_class) if slot in G.SET_SLOTS else None
+        plan = build_upgrade_plan(G, C, state, slot, stats, league, margin=pct_margin(G, slot, min_pct, guess))
+        if plan.get("error"):
+            return plan
+        slot = plan["slot"]
+        q = plan["query"]["query"]
+        cat = plan["category"]
+        if item_class:
+            info = WEAPON_CLASS_INFO.get(item_class)
+            allowed = set(G.K["main_classes"] if slot == G.PROF["weapon"] else
+                          G.K["offhand_classes"] if slot == G.PROF["offhand"] else ())
+            if not info or item_class not in allowed:
+                return {"error": f"{item_class} isn't an item class {G.PROF['title']} uses in {slot}."
+                                 + (f" Classes there: {', '.join(sorted(allowed))}." if allowed else "")}
+            cat = info[2]
+            q["filters"]["type_filters"]["filters"]["category"]["option"] = cat
+        if max_price_ex is not None:
+            # no "option": the trade site compares every listing's price as its Exalted Orb equivalent
+            q["filters"]["trade_filters"] = {"filters": {"price": {"max": max(1, int(math.floor(max_price_ex)))}}}
+        measure = primary_measure(G, slot, cat)
+        w = wait_needed(clock())
+        if w > 0:
+            sleep(w)
+        res = search(plan["query"], league, request=request, now=clock())
+        out = {"slot": slot, "league": league, "url": res["url"], "total_listed": res["total"],
+               "measure": measure, "searched_for": plan["preview"]}
+        if plan.get("note"):
+            out["search_note"] = plan["note"]
+        entries, stopped = [], None
+        ids = res["ids"]
+        for i in range(0, min(len(ids), max_fetch_calls * FETCH_IDS), FETCH_IDS):
+            w = fetch_wait_needed(clock())
+            if w > MAX_SLEEP:
+                stopped = f"stopped after {len(entries)} listings: {RateLimited(w)}"
+                break
+            if w > 0:
+                sleep(w)
+            try:
+                entries += fetch(ids[i:i + FETCH_IDS], res["id"], request=request, now=clock())
+            except RateLimited as ex:
+                stopped = f"stopped after {len(entries)} listings: {ex}"
+                break
+    except RateLimited as ex:
+        return {"error": str(ex), "limited": True}
+    except TradeError as ex:
+        return {"error": str(ex)}
+
+    class_line = CATEGORY_LINE.get(cat, "")
+    rows, skipped = [], 0
+    for e in entries:
+        text = to_item_text(e, class_line)
+        item = G.parse_item(text) if text else None
+        score = score_in_slot(G, state, item, slot) if item else None
+        if not score:
+            skipped += 1
+            continue
+        price = listing_price(e)
+        rows.append({"item": item, "score": score, "price": price, "price_ex": to_exalted(price, price_ex)})
+    good = rank(rows, min_pct, measure, sort, max_price_ex)
+    worn = G.parse_item(state["equipped"][slot]) if state["equipped"].get(slot) else None
+    out.update(compared_with=(worn["name"] if worn else f"nothing ({slot} is empty in Gear Scout)"),
+               checked=len(rows), matching=len(good), min_upgrade_pct=min_pct, sort=sort)
+    if skipped:
+        out["not_scored"] = skipped
+    if stopped:
+        out["note"] = stopped
+    results = []
+    for r in good[:max(1, min(int(limit), 10))]:
+        it, s = r["item"], r["score"]
+        row = {"name": it["name"], "base": it["base"], "item_level": it.get("ilvl"),
+               "price": _price_text(r["price"]), "price_ex": r["price_ex"],
+               "upgrade_pct": round(upgrade_pct(s, measure), 1), "damage_pct": s["damage_pct"],
+               "defense_pct": s["defense_pct"], "points": s["points"], "verdict": s["verdict"],
+               "mods": _short_mods(it)}
+        if s["life"] or s["es"]:
+            row["life_es_change"] = f"{s['life']:+d} life, {s['es']:+d} ES"
+        if s["warnings"]:
+            row["warnings"] = s["warnings"]
+        results.append(row)
+    out["results"] = results
+    if not results:
+        out["advice"] = (f"None of the {len(rows)} listings checked is a {min_pct:g}%+ upgrade"
+                         + (f" at {max_price_ex:g} ex or less" if max_price_ex is not None else "")
+                         + ". Try a lower min_upgrade_pct" + (" or a higher max_price_exalted." if max_price_ex
+                                                              is not None else ", or open the search link."))
+    return out

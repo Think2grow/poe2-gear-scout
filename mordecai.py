@@ -16,6 +16,10 @@ Files (per player, never uploaded, never replaced by updates):
     mordecai_settings.json  model, effort, budget knobs (written with defaults on first connect)
     mordecai_session.json   the conversation, its cost, the active guide and the stated build goal
 
+Trade: find_trade_upgrades searches the official trade site (trade.py, same network rules as before) and
+scores up to 40 real listings with Gear Scout's own scorer; the window shows them on a card with an
+"Open on trade site" button. Seller names and whispers never reach the model.
+
 New builds: Mordecai can write a guide (save_guide) and propose a Gear Scout build profile
 (propose_build_profile). A proposal only shows the player a card; custom_builds/<id>.json is written
 and the app switches builds only when the player clicks "Use it" (adopt_profile + the app's switch).
@@ -33,6 +37,7 @@ import urllib.request
 from collections import deque
 
 import build_profiles as BP
+import trade as TR
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 KEY_FILE = "mordecai_key.json"
@@ -110,6 +115,16 @@ LOOKUP_RE = re.compile(r"^\s*(what(?:'s| is| are| does| do)|how (?:does|do|much)
                        r"tell me (?:about|what)|explain|define)\b", re.I)
 SHORT_ITEM_QUESTION = 200      # characters of question around a pasted item
 SHORT_LOOKUP = 160
+# "Find me a bow upgrade under 50 ex": the work is the local find_trade_upgrades tool, so Haiku is enough.
+# Anything that also plans (tree, crafting, builds, comparisons, a link) goes to Sonnet as before.
+TRADE_RE = re.compile(
+    r"\b(?:(?:find|search|show|get|look(?:ing)? for|shop(?:ping)? for)\b.{0,60}\b(?:upgrades?|on (?:the )?trade|"
+    r"trade site|to buy)\b|(?:upgrades?|items?|gear)\b.{0,40}\b(?:on (?:the )?trade|trade site|to buy)\b|"
+    r"what (?:should|can|do) i buy\b|\bbuy (?:me )?(?:a|an|some|new|better)\b)", re.I)
+TRADE_PLANNING_RE = re.compile(
+    r"\b(path|tree|passive|craft|crafting|respec|ascendancy|compare|vs\.?|versus|which is better|strategy|"
+    r"guide|build (?:for|around)|new build|plan|https?://)", re.I)
+SHORT_TRADE = 200
 
 
 def route(text, kind="chat"):
@@ -127,6 +142,8 @@ def route(text, kind="chat"):
             return HAIKU, "low", "pasted item"
         return SONNET, "medium", "planning"
     t = text.strip()
+    if len(t) <= SHORT_TRADE and TRADE_RE.search(t) and not TRADE_PLANNING_RE.search(t):
+        return HAIKU, "low", "trade search"
     if len(t) > 300 or PLANNING_RE.search(t):
         return SONNET, "medium", "planning"
     if len(t) <= SHORT_LOOKUP and LOOKUP_RE.match(t):
@@ -723,6 +740,29 @@ TOOL_DEFS = [
                         "properties": {"kind": {"type": "string", "enum": ["mordecai", "guide"]},
                                        "url": {"type": ["string", "null"]}}}}}},
          ["profile"])},
+    {"name": "find_trade_upgrades",
+     "description": "Search the official PoE2 trade site for items that beat what the player wears in one slot, and "
+                    "score up to 40 real listings (cheapest first) with Gear Scout's own scorer against their worn set. "
+                    "Returns the best listings with damage_pct (the build's damage with the item swapped in), "
+                    "defense_pct (the life + energy shield pool, weighted for the build), points (Gear Scout's scale, "
+                    "12+ = upgrade), the price, short mods, how many listings were checked and matched, and the "
+                    "trade search link. min_upgrade_pct applies to damage for the weapon and a quiver or focus, and "
+                    "to the larger of damage and defense for other slots. Use it when the player asks what to buy "
+                    "or for an upgrade on trade. Ring = the weaker worn ring.",
+     "input_schema": _schema({
+         "slot": {"type": "string", "enum": ["Weapon", "Bow", "Off hand", "Quiver", "Helmet", "Body Armour", "Gloves",
+                                             "Boots", "Belt", "Amulet", "Ring", "Ring 1", "Ring 2"],
+                  "description": "Gear slot. Weapon/Bow = the build's weapon slot, Off hand/Quiver = its off hand"},
+         "min_upgrade_pct": {"type": "number", "minimum": 0, "maximum": 500,
+                             "description": "Smallest upgrade to list, in percent (default 10)"},
+         "max_price_exalted": {"type": ["number", "null"], "minimum": 0,
+                               "description": "Budget in Exalted Orbs (the trade site's exalted equivalent); null = any"},
+         "item_class": {"type": "string", "enum": sorted(TR.WEAPON_CLASS_INFO),
+                        "description": "Only this weapon or off-hand class (one the build uses in that slot)"},
+         "limit": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Listings to return (default 8)"},
+         "sort": {"type": "string", "enum": ["upgrade", "value"],
+                  "description": "upgrade: biggest upgrade first (default); value: upgrade % per exalted"}},
+         ["slot"])},
 ]
 LOCAL_TOOLS = {t["name"] for t in TOOL_DEFS}
 
@@ -759,18 +799,26 @@ def validate_input(name, data):
     return None
 
 
-_TYPES = {"string": str, "integer": int, "boolean": bool, "object": dict, "array": list, "null": type(None)}
+_TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "object": dict, "array": list,
+          "null": type(None)}
 
 
 def _check_value(path, v, p):
     """One value against a (small) JSON schema: type (or a list of types), enum, nested objects and arrays."""
     types = p.get("type")
     types = types if isinstance(types, list) else [types]
-    ok = [t for t in types if isinstance(v, _TYPES[t]) and not (t == "integer" and isinstance(v, bool))]
+    ok = [t for t in types if isinstance(v, _TYPES[t]) and not (t in ("integer", "number") and isinstance(v, bool))]
     if not ok:
         return f"{path} must be {' or '.join('a ' + t for t in types)}"
     if "enum" in p and v not in p["enum"]:
         return f"{path} must be one of {p['enum']}"
+    if ok[0] in ("integer", "number"):
+        if v != v or v in (float("inf"), float("-inf")):
+            return f"{path} must be a finite number"
+        if "minimum" in p and v < p["minimum"]:
+            return f"{path} must be at least {p['minimum']}"
+        if "maximum" in p and v > p["maximum"]:
+            return f"{path} must be at most {p['maximum']}"
     if ok[0] == "object" and "properties" in p:
         for r in p.get("required", ()):
             if r not in v:
@@ -809,8 +857,9 @@ class ToolBox:
         self.G, self.get_state, self.session, self.data = gear, get_state, session, data
         self.app_dir = app_dir or APP_DIR
         self._craft = None
-        self.notify = None          # notify(kind, payload): "profile" (a proposal card), "guide" (saved)
+        self.notify = None          # notify(kind, payload): "profile" (a proposal card), "guide" (saved), "trade"
         self.proposed = None        # the last valid proposal; written only when the player clicks Use it
+        self.trade_hooks = {}       # tests: request / leagues / price_ex / clock / sleep for trade.py
 
     # ---------------- helpers
     def _pob(self):
@@ -1028,6 +1077,49 @@ class ToolBox:
                 "note": "The player now sees a card: Use it / Not now. Nothing has changed yet. Tell them in one "
                         "line what it does, and don't say Gear Scout uses it unless they confirm."}
 
+    def _trade_slot(self, slot):
+        """The tool's slot name -> this build's slot, or (None, error)."""
+        G, K = self.G, self.G.K
+        if slot in ("Weapon", "Bow"):
+            if slot == "Bow" and "bows" not in K["main_classes"]:
+                return None, f"{G.PROF['title']} doesn't use a bow (weapon: {', '.join(K['main_classes'])})."
+            return G.PROF["weapon"], None
+        if slot in ("Off hand", "Quiver"):
+            if slot == "Quiver" and "quivers" not in K["offhand_classes"]:
+                return None, f"{G.PROF['title']} doesn't use a quiver."
+            if not K["offhand_classes"]:
+                return None, f"{G.PROF['title']} doesn't use an off hand."
+            return G.PROF["offhand"], None
+        return slot, None
+
+    def find_trade_upgrades(self, slot, min_upgrade_pct=10, max_price_exalted=None, item_class=None, limit=8,
+                            sort="upgrade"):
+        import craft
+        real, err = self._trade_slot(slot)
+        if err:
+            return {"error": err}
+        st = json.loads(json.dumps(self.get_state() or {}))      # the worker reads a copy
+        if not isinstance(st.get("equipped"), dict):
+            st["equipped"] = {}
+        craft.init(self.G)
+        h = self.trade_hooks
+        kw = {k: h[k] for k in ("request", "leagues", "clock", "sleep") if k in h}
+        res = TR.find_scored_upgrades(self.G, craft, st, real, self.app_dir, min_pct=float(min_upgrade_pct),
+                                      max_price_ex=None if max_price_exalted is None else float(max_price_exalted),
+                                      item_class=item_class, limit=limit, sort=sort,
+                                      price_ex=h.get("price_ex", craft.price), **kw)
+        if res.get("error"):
+            return {"error": res["error"]}
+        res["definitions"] = ("upgrade_pct is the slot's measure: " +
+                              ("damage_pct" if res["measure"] == "damage" else "the larger of damage_pct and defense_pct")
+                              + ". damage_pct: the build's damage model for the whole worn set with this item "
+                                "swapped in. defense_pct: life + energy shield pool (weighted for the build). "
+                                "Gear Scout estimates, not in-game numbers. price_ex: approximate Exalted Orbs.")
+        if self.notify:
+            self.notify("trade", {k: res.get(k) for k in ("slot", "url", "results", "checked", "matching",
+                                                          "min_upgrade_pct", "measure", "league")})
+        return res
+
     def set_build_goal(self, goal):
         self.session.goal = goal.strip()[:300]
         try:
@@ -1080,6 +1172,10 @@ class ToolBox:
                 res = self.save_guide(data["title"], data["text"], data.get("source_url"))
             elif name == "propose_build_profile":
                 res = self.propose_build_profile(data["profile"])
+            elif name == "find_trade_upgrades":
+                res = self.find_trade_upgrades(data["slot"], data.get("min_upgrade_pct", 10),
+                                               data.get("max_price_exalted"), data.get("item_class"),
+                                               int(data.get("limit", 8)), data.get("sort", "upgrade"))
             else:
                 return f"Unknown tool {name}", True
         except FileNotFoundError as ex:
@@ -1137,6 +1233,13 @@ offer to save it with save_guide, and call propose_build_profile when they want 
 - Proposing a profile only shows the player a card. Gear Scout switches builds only if they click Use it; never say \
 it switched, and never propose again unless they ask for a change. Their current build is build_profile in \
 get_character.
+- Trade upgrades. When the player asks what to buy, for an upgrade on trade or for a better item under a budget, \
+call find_trade_upgrades (slot; min_upgrade_pct, default 10; max_price_exalted for a budget). It searches the \
+official trade site and scores real listings with Gear Scout's scorer. Give the top few as name, damage %, life/ES %, \
+price; say in one line what the % means (damage: the build's damage with the item swapped in; defense: the life + \
+energy shield pool) and that these are Gear Scout's estimates, not exact in-game numbers. The player also sees a card \
+with the listings and an Open on trade site button. If nothing matched, say so and suggest a lower % or a higher \
+budget. Never invent listings or prices.
 - Say when you are unsure or the data doesn't cover something. Never invent node names, mod values or items.
 - Write in US English. Keep in-game names exactly as the game spells them (Armour, Energy Shield). Plain, direct \
 sentences; never use phrases like "honestly", "to be honest", "frankly", "candidly" or "the truth is".

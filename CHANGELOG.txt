@@ -1,3 +1,5 @@
+- Mordecai finds upgrades on trade: ask "find me a 10% upgrade for my bow under 50 exalted". It searches the official trade site, scores up to 40 real listings against your gear with the item check's engine, and lists the best on a card with damage %, life/ES %, price and an "Open on trade site" button.
+- The "Find upgrade on trade" button and the right-click trade search on the gear picture are gone (ask Mordecai instead). Right-click still unequips; "Find a base on trade" on the Crafting tab stays.
 - Crafting: Perfect and corrupted essence suggestions on Rare items now say how they work (they remove one random mod, then add their own).
 1.1.0 - 2026-12-12
 - Mordecai, your in-app build guide, and new builds of any kind.

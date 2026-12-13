@@ -38,7 +38,7 @@ WHILE PLAYING
   hold something better; click it to compare.
 - Charms: save your belt first (it sets how many charm slots you have), then Ctrl+C / Ctrl+X
   each charm. A charm with the same trigger replaces the old one. Right-click any slot in
-  the gear picture to unequip it (or to find an upgrade for it on trade).
+  the gear picture to unequip it.
 - "Clear all" wipes saved gear, recent checks and resistances (asks first).
 
 HOW IT JUDGES (this build)
@@ -77,12 +77,20 @@ UNIQUE ITEMS
   Mordecai (the AI guide) is coming in the next update; until then the link just says so.
 - An unidentified unique shows only its base, so the check lists the uniques it could be.
 
-FIND UPGRADE ON TRADE
-Press "Find upgrade on trade" under Item check (it searches for the slot of the item shown), or
-right-click a slot in the gear picture and pick "Find upgrade for <slot> on trade". Gear Scout
-works out what to search for, shows a short line saying what it asked for, and opens the
-official trade site in your browser, cheapest first.
-- It searches for the stats worth the most to the ED Contagion Lich in that slot, scored the same way as the
+TRADE UPGRADES (ASK MORDECAI)
+Ask Mordecai, for example "find me a 10% upgrade for my gloves under 20 exalted". It searches the
+official trade site, fetches up to 40 listings (cheapest first), scores each one against what you
+wear with the same engine as the item check, and shows the best on a card in the chat: name,
+damage %, life/ES %, price. "Open on trade site" opens the same search in your browser; click a
+row to copy the item's name.
+- damage % = your build's damage with the item swapped into your saved gear. life/ES % = your life
+  + energy shield pool (weighted for your build; your PoB numbers when you've imported a build).
+  Weapons, quivers and foci are judged on damage, other slots on whichever gains more, and a
+  listing must also be worth more points overall. These are Gear Scout's estimates, not in-game
+  numbers.
+- Prices are the seller's asking price, plus roughly how many Exalted Orbs that is (your prices).
+- Rings: compared with your weaker ring, unless you name Ring 1 or Ring 2.
+- The search asks for the stats worth the most to the ED Contagion Lich in that slot, scored the same way as the
   gear check (e.g. a focus: energy shield, + levels to spell skills, spell damage, cast speed).
 - Minimums are set so that a listing that matches beats what you wear by the upgrade margin.
   Usually it asks for 3 of up to 6 stats, so different mixes of good mods all show up.
@@ -92,10 +100,11 @@ official trade site in your browser, cheapest first.
   sellers who are online or offer instant buyout.
 - On the Crafting tab, when WORTH CRAFTING? says start fresh or names a better base, the
   "Find a base on trade" button looks for a white or magic one at the item level you need.
-It only sends the search itself (item type, stats, level) to www.pathofexile.com: no login, no
-cookies, nothing about you. It searches once per click and never more than once every 5
-seconds; if the trade site is limiting searches it says how many seconds to wait. The trade
-site's stat list is kept in trade_stats_cache.json and refreshed once a week.
+It only sends the search itself (item type, stats, level, budget) to www.pathofexile.com: no
+login, no cookies, nothing about you, and sellers' names never reach Mordecai. One search per
+question, never more than once every 5 seconds, then at most 4 listing fetches spaced out by the
+trade site's own limits; if the trade site is limiting, it says how many seconds to wait. The
+trade site's stat list is kept in trade_stats_cache.json and refreshed once a week.
 
 PATH OF BUILDING IMPORT
 Paste your PoB link (pobb.in, poe.ninja, Maxroll, pob.codes, poe2db, pastebin, rentry) or the export
@@ -134,8 +143,9 @@ what to take next on the passive tree. It answers one step at a time.
   current conversation has cost. "New conversation" starts fresh (cheaper than a very long one).
   If Mordecai says the monthly budget is used up, ask the owner.
 - What it sends: your questions, plus what it looks up about your character (build, act,
-  resistances, a summary of your saved gear, your PoB tree and skills, an item you paste) go to
-  Anthropic (the maker of Claude) with your key. Nothing else.
+  resistances, a summary of your saved gear, your PoB tree and skills, an item you paste, trade
+  listings it finds: items and prices, never sellers) go to Anthropic (the maker of Claude) with
+  your key. Nothing else.
 - Your chat is kept in mordecai_session.json and the model choice in mordecai_settings.json.
   Updates never touch these files or the key.
 

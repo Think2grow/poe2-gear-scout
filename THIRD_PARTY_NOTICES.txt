@@ -36,11 +36,13 @@ SOFTWARE.
 Exiled Exchange 2
 https://github.com/Kvan7/Exiled-Exchange-2
 
-trade.py ("Find upgrade on trade") follows the method Exiled Exchange 2 uses to search the
-official Path of Exile 2 trade site: mod text is matched to the trade site's stat ids from
-/api/trade2/data/stats, a search is sent to /api/trade2/search/poe2/<league>, the results page
-https://www.pathofexile.com/trade2/search/poe2/<league>/<query id> is opened in the browser,
-and the trade site's X-Rate-Limit-* headers set how often it may search. Gear Scout's code is
+trade.py (Mordecai's trade upgrades and the Crafting tab's "Find a base on trade") follows the
+method Exiled Exchange 2 uses to search the official Path of Exile 2 trade site: mod text is
+matched to the trade site's stat ids from /api/trade2/data/stats, a search is sent to
+/api/trade2/search/poe2/<league>, listings are fetched from /api/trade2/fetch/<ids> and read
+into item text, the results page https://www.pathofexile.com/trade2/search/poe2/<league>/<query id>
+is opened in the browser, and the trade site's X-Rate-Limit-* headers set how often it may
+search and fetch. Gear Scout's code is
 its own Python, written for this app; Exiled Exchange 2 is credited for the method.
 
 Exiled Exchange 2 is distributed under the MIT License:
