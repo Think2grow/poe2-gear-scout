@@ -1,3 +1,6 @@
+1.1.4 - 2026-12-13
+- Trade searches find real upgrades now. Mordecai and the upgrade hunt start broad and then narrow down (four searches, every listing scored against your gear), your budget is read correctly in exalted, and belts, armor and jewelry count as upgrades when Gear Scout says so, not only when they pass a % bar.
+
 1.1.3 - 2026-12-13
 - Better trade hunts. Ask Mordecai for an upgrade 'I can use at level 45' and it searches for that level. Its results card has an 'Open the best 3' button that opens a trade search showing just the top picks, strongest first, and Mordecai recommends one with the reason.
 
