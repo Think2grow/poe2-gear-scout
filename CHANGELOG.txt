@@ -1,3 +1,6 @@
+1.1.7 - 2026-12-13
+- Trade picks open only that item. When Gear Scout or Mordecai recommends a listing, its link now opens just that one item (its base, every mod and its price) instead of a search with thousands of listings. Ask Mordecai for another listing's link and it makes one for that item too.
+
 1.1.6 - 2026-12-13
 - Exact item searches. Tell Mordecai the stats you want ("a belt with 80 life, 20% lightning res and 2 charm slots") and the trade site returns only items with all of them, across every listing, each one scored for your build.
 
