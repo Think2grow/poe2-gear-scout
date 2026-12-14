@@ -26,3 +26,7 @@ build_stage.json
 build_stage.json.tmp
 stat_knowledge.json
 stat_knowledge.json.tmp
+trade_listings_cache.json
+trade_listings_cache.json.tmp
+trade_limits.json
+trade_limits.json.tmp

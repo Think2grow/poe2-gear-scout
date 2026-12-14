@@ -45,7 +45,9 @@ STATS_MAX_AGE = 7 * 86400          # refresh the stat list once a week
 MIN_GAP = 5.0                      # at most one search per 5 s from this app (EE2's default rule)
 FETCH_GAP = 1.0                    # at most one listing fetch per second (the site allows 12 per 4 s)
 FETCH_IDS = 10                     # listings per fetch call (the site's maximum)
-MAX_FETCH_CALLS = 4                # so at most 40 listings are fetched and scored per search
+MAX_FETCH_CALLS = 10               # every listing one search returns (100), paced by the site's headers
+LISTINGS_TTL = 15 * 60             # a search's listings are reused this long (no new requests)
+LISTINGS_FILE = "trade_listings_cache.json"   # a user file: item data and prices only, never sellers
 MAX_SLEEP = 6.0                    # a worker waits out a limit this short; longer = "try again in N s"
 KEEP_GROUPS = ("pseudo", "explicit")
 
@@ -231,8 +233,8 @@ def limit_wait(headers):
                 continue
             if active > 0:
                 wait = max(wait, active)
-            elif hits >= mx:
-                wait = max(wait, period)
+            elif hits >= mx - 1:                 # one short of the max: Mordecai and the upgrade hunt
+                wait = max(wait, period)         # may both be searching from this PC
     return wait
 
 
@@ -257,6 +259,40 @@ def fetch_wait_needed(now=None):
     now = time.time() if now is None else now
     with _lock:
         return max(0.0, _flimit["until"] - now, _flimit["last"] + FETCH_GAP - now)
+
+
+LIMITS_FILE = "trade_limits.json"    # the pacing state, shared by every Gear Scout process on this PC
+
+
+def load_limits(app_dir):
+    """Take in what other runs (Mordecai, the upgrade hunt) learned about the trade site's limits: each
+    process used to start blind and could fire into a full window and earn a 10-minute penalty."""
+    try:
+        with open(os.path.join(app_dir, LIMITS_FILE), encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return
+    with _lock:
+        for name, lim in (("search", _limit), ("fetch", _flimit)):
+            got = doc.get(name) if isinstance(doc, dict) else None
+            if isinstance(got, dict):
+                for k in ("until", "last"):
+                    try:
+                        lim[k] = max(lim[k], float(got.get(k, 0.0)))
+                    except (TypeError, ValueError):
+                        pass
+
+
+def save_limits(app_dir):
+    with _lock:
+        doc = {"search": dict(_limit), "fetch": dict(_flimit)}
+    path = os.path.join(app_dir, LIMITS_FILE)
+    try:
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(doc, f)
+        os.replace(path + ".tmp", path)
+    except OSError:
+        pass
 
 
 def reset_limits():
@@ -1282,41 +1318,56 @@ def top_query(query, top_entries, key_ids=()):
     return q
 
 
-def search_passes(plan, q, max_fetch_calls=MAX_FETCH_CALLS):
-    """[(label, query, fetch calls)]: broad first, then narrow, so cheap real upgrades aren't filtered out
-    by a strict guess. broad: any listing with one of the build's useful stats at a fair roll (must-haves
-    kept), cheapest first. best-<stat>: the two most valuable stats, strongest rolls first. strict: the
-    upgrade plan's own search. Every listing found is scored; the scorer decides, not the filters."""
-    base = json.loads(json.dumps({"query": q, "sort": {"price": "asc"}}))
-    base["query"]["filters"].pop("equipment_filters", None)
+def broad_query(plan, q):
+    """One broad search: this slot, level and budget, any of the build's useful stats at a fair roll
+    (half a good roll), must-haves kept, cheapest first. Gear Scout then scores every listing itself and
+    filters on its side: one search instead of several keeps clear of the trade site's rate limits."""
+    b = json.loads(json.dumps({"query": q, "sort": {"price": "asc"}}))
+    b["query"]["filters"].pop("equipment_filters", None)
     musts = [{"id": m["id"], "value": {"min": m["min"]}} for m in plan.get("musts", []) if "id" in m]
-    ranked = [t for t in plan.get("ranked") or [] if t.get("id")]
+    terms = [t for t in plan.get("ranked") or [] if t.get("id") and t["kind"] == "stat"]
+    stats = [{"type": "and", "filters": musts}] if musts else []
+    if terms:
+        stats.append({"type": "count", "value": {"min": 1}, "filters": [
+            {"id": t["id"], "value": {"min": max(1, math.floor(0.5 * t["good"]))}} for t in terms]})
+    b["query"]["stats"] = stats
+    return b
 
-    def make(stats, sort, equip=None):
-        b = json.loads(json.dumps(base))
-        b["query"]["stats"] = ([{"type": "and", "filters": musts}] if musts else []) + stats
-        if equip:
-            b["query"]["filters"]["equipment_filters"] = {"filters": equip}
-        b["sort"] = sort
-        return b
 
-    out = []
-    stat_terms_ = [t for t in ranked if t["kind"] == "stat"]
-    if stat_terms_:
-        out.append(("broad", make([{"type": "count", "value": {"min": 1}, "filters": [
-            {"id": t["id"], "value": {"min": max(1, math.floor(0.5 * t["good"]))}} for t in stat_terms_]}],
-            {"price": "asc"}), max(1, max_fetch_calls // 2)))
-    else:
-        out.append(("broad", make([], {"price": "asc"}), max(1, max_fetch_calls // 2)))
-    for t in ranked[:2]:
-        if t["kind"] == "stat":
-            out.append((f"best {t['label']}", make([{"type": "and", "filters": [
-                {"id": t["id"], "value": {"min": max(1, math.floor(0.3 * t["good"]))}}]}],
-                {"stat." + t["id"]: "desc"}), 1))
-        else:
-            out.append((f"best {t['label']}", make([], {t["id"]: "desc"}), 1))
-    out.append(("strict", json.loads(json.dumps(base | {"query": q})), 1))
-    return out
+def _slim_entry(e):
+    """What the cache keeps of a listing: the item and its price, never the seller."""
+    pr = ((e.get("listing") or {}).get("price")) if isinstance(e, dict) else None
+    return {"id": e.get("id"), "item": e.get("item"), "listing": {"price": pr} if pr else {}}
+
+
+def cached_listings(app_dir, key, now):
+    doc = _read_cache(app_dir)
+    hit = doc.get(key)
+    if isinstance(hit, dict) and now - float(hit.get("at", 0)) < LISTINGS_TTL:
+        return hit
+    return None
+
+
+def _read_cache(app_dir):
+    try:
+        with open(os.path.join(app_dir, LISTINGS_FILE), encoding="utf-8") as f:
+            doc = json.load(f)
+        return doc if isinstance(doc, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def store_listings(app_dir, key, now, url, total, entries, cap=None):
+    doc = {k: v for k, v in _read_cache(app_dir).items()
+           if isinstance(v, dict) and now - float(v.get("at", 0)) < LISTINGS_TTL}
+    doc[key] = {"at": now, "url": url, "total": total, "cap": cap, "entries": [_slim_entry(e) for e in entries]}
+    path = os.path.join(app_dir, LISTINGS_FILE)
+    try:
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(doc, f)
+        os.replace(path + ".tmp", path)
+    except OSError:
+        pass
 
 
 def at_level(state, level):
@@ -1328,7 +1379,16 @@ def at_level(state, level):
     return st
 
 
-def find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex=None, item_class=None,
+def find_scored_upgrades(G, C, state, slot, app_dir, *args, **kw):
+    """find_scored_upgrades with the trade site's pacing shared across processes (trade_limits.json)."""
+    load_limits(app_dir)
+    try:
+        return _find_scored_upgrades(G, C, state, slot, app_dir, *args, **kw)
+    finally:
+        save_limits(app_dir)
+
+
+def _find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex=None, item_class=None,
                          limit=8, sort="upgrade", request=None, leagues=None, price_ex=None,
                          clock=time.time, sleep=time.sleep, max_fetch_calls=MAX_FETCH_CALLS,
                          level=None, top_n=3):
@@ -1373,21 +1433,28 @@ def find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex=
         out = {"slot": slot, "league": league, "measure": measure, "searched_for": plan["preview"]}
         if plan.get("note"):
             out["search_note"] = plan["note"]
-        entries, seen, stopped, passes = [], set(), None, []
-        for label, query, n in search_passes(plan, q, max_fetch_calls):
+        query = broad_query(plan, q)
+        cap = (((query["query"]["filters"].get("trade_filters") or {}).get("filters") or {}).get("price") or {}).get("max")
+        keyq = json.loads(json.dumps(query))
+        keyq["query"]["filters"].pop("trade_filters", None)
+        key = league + "|" + json.dumps(keyq, sort_keys=True)
+        hit = cached_listings(app_dir, key, clock())
+        if hit and hit.get("cap") is not None and (cap is None or float(hit["cap"]) < float(cap) * 0.95):
+            hit = None                               # cached with a smaller budget: not enough listings
+        entries, stopped = [], None
+        if hit:
+            entries = list(hit.get("entries") or [])
+            out.update(url=hit.get("url"), total_listed=hit.get("total", len(entries)), searches=0,
+                       from_cache=f"listings from {int((clock() - hit['at']) // 60)} min ago (no new requests)")
+        else:
             w = wait_needed(clock())
             if w > MAX_SLEEP:
-                stopped = f"stopped after {len(passes)} searches: {RateLimited(w)}"
-                break
+                raise RateLimited(w)
             if w > 0:
                 sleep(w)
-            try:
-                res = search(query, league, request=request, now=clock())
-            except RateLimited as ex:
-                stopped = f"stopped after {len(passes)} searches: {ex}"
-                break
-            passes.append({"pass": label, "listed": res["total"], "url": res["url"]})
-            ids = [i for i in res["ids"] if i not in seen][:n * FETCH_IDS]
+            res = search(query, league, request=request, now=clock())
+            out.update(url=res["url"], total_listed=res["total"], searches=1)
+            ids = res["ids"][:max_fetch_calls * FETCH_IDS]
             for i in range(0, len(ids), FETCH_IDS):
                 w = fetch_wait_needed(clock())
                 if w > MAX_SLEEP:
@@ -1396,20 +1463,12 @@ def find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex=
                 if w > 0:
                     sleep(w)
                 try:
-                    got = fetch(ids[i:i + FETCH_IDS], res["id"], request=request, now=clock())
+                    entries += fetch(ids[i:i + FETCH_IDS], res["id"], request=request, now=clock())
                 except RateLimited as ex:
                     stopped = f"stopped after {len(entries)} listings: {ex}"
                     break
-                for e in got:
-                    if e.get("id") not in seen:
-                        seen.add(e.get("id"))
-                        entries.append(e)
-            if stopped:
-                break
-        if not passes:
-            raise RateLimited(wait_needed(clock()) or MAX_SLEEP + 1)
-        broad = next((x for x in passes if x["pass"] == "broad"), passes[0])
-        out.update(url=broad["url"], total_listed=broad["listed"], passes=passes)
+            if entries and not stopped:
+                store_listings(app_dir, key, clock(), res["url"], res["total"], entries, cap)
     except RateLimited as ex:
         return {"error": str(ex), "limited": True}
     except TradeError as ex:

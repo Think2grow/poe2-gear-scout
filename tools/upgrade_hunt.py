@@ -58,8 +58,8 @@ def main(argv=None):
     print(f"{G.PROF['title']} | {res['slot']} vs {res['compared_with']} | league {res['league']}"
           + (f" | level {lvl} or lower" if lvl else "") + (f" | budget {a.budget:g} ex" if a.budget else ""))
     bar = f"{a.min_pct:g}%+ upgrades" if a.min_pct > 0 else "upgrades"
-    print(f"Checked {res['checked']} listings in {len(res.get('passes') or [])} searches "
-          f"({res['total_listed']} in the broad one); {res['matching']} are {bar}.")
+    src = res.get("from_cache") or f"1 search, {res['total_listed']} listed"
+    print(f"Scored {res['checked']} listings ({src}); {res['matching']} are {bar}.")
     for i, r in enumerate(res["results"][:a.top], 1):
         ex = f"~{r['price_ex']:g} ex" if r.get("price_ex") is not None else "price ?"
         extra = f", {r['life_es_change']}" if r.get("life_es_change") else ""

@@ -45,7 +45,7 @@ MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
 
 # Never written, replaced or deleted by an update, whatever the manifest says.
 PROTECTED_FILES = {"profile.json", "gear_scout_save.json", "prices.json", "prices_live_cache.json",
-                   "trade_stats_cache.json", "build_stage.json", "stat_knowledge.json",
+                   "trade_stats_cache.json", "build_stage.json", "stat_knowledge.json", "trade_listings_cache.json", "trade_limits.json",
                    "mordecai_key.json", "mordecai_settings.json", "mordecai_session.json"}   # Mordecai: key, settings, chat
 PROTECTED_DIRS = {"icons", TMP_DIR_NAME, BACKUP_DIR_NAME, ".git", "__pycache__",
                   "custom_builds"}                                           # builds the player made

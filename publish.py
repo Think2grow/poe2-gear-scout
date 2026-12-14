@@ -34,7 +34,7 @@ OWNER_ONLY_DIRS = ("tests/",)
 
 # Per-user files that must never be in the public repo.
 USER_FILES = {"profile.json", "gear_scout_save.json", "prices.json", "trade_stats_cache.json", "build_stage.json",
-              "stat_knowledge.json",
+              "stat_knowledge.json", "trade_listings_cache.json", "trade_limits.json",
               "mordecai_key.json", "mordecai_settings.json", "mordecai_session.json"}
 USER_DIRS = ("icons/", ".update_tmp/", ".update_backup/", "custom_builds/")
 

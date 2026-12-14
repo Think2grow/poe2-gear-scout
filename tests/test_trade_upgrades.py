@@ -345,12 +345,10 @@ class Searches(Base):
         self.assertNotIn("equipment_filters", broad["filters"])                   # broad first
         self.assertEqual(broad["stats"][-1]["type"], "count")
         self.assertEqual(broad["stats"][-1]["value"], {"min": 1})
-        sorts = [b["sort"] for u, b in site.calls if "/api/trade2/search/" in u]
-        self.assertIn({"dps": "desc"}, sorts)                                       # strongest bows first
-        q = site.strict_body()["query"]
+        self.assertEqual(res["searches"], 1)                                      # one search, scored here
+        q = broad
         self.assertEqual(q["filters"]["type_filters"]["filters"]["category"]["option"], "weapon.bow")
         self.assertEqual(q["filters"]["req_filters"]["filters"]["lvl"]["max"], 20)
-        self.assertIn("dps", q["filters"]["equipment_filters"]["filters"])
         self.assertEqual(q["status"]["option"], "available")
         self.assertNotIn("trade_filters", q["filters"])
         self.assertEqual((res["checked"], res["matching"], res.get("not_scored")), (3, 2, 1))
@@ -413,15 +411,27 @@ class Searches(Base):
         self.assertIn("error", self.run_find(G, st, "Weapon", FakeSite([]), item_class="bows"))
         self.assertEqual(T.primary_measure(G, "Off hand"), "best")              # a shield: either measure
 
-    def test_more_pct_asks_more_of_the_search(self):
+    def test_same_search_for_any_pct_and_cached(self):
+        """The % bar is applied here, not on the site: a second ask with another bar makes no requests."""
         G = gs("deadeye")
         st = bow_state(G)
-        lo, hi = FakeSite([]), FakeSite([])
-        self.run_find(G, st, "Boots", lo, min_pct=0)
-        T.reset_limits()
-        self.run_find(G, st, "Boots", hi, min_pct=40)
-        mins = lambda s: sum(f["value"]["min"] for g in s.strict_body()["query"]["stats"] for f in g["filters"])
-        self.assertGreater(mins(hi), mins(lo))
+        listings = [bow("Strong", "40-80", "1.25", price=(1, "exalted")), bow("Good", "28-55", "1.20")]
+        lo = FakeSite(listings)
+        a = self.run_find(G, st, "Bow", lo, min_pct=0)
+        self.assertEqual(a["searches"], 1)
+        hi = FakeSite(listings)
+        b = self.run_find(G, st, "Bow", hi, min_pct=40)
+        self.assertEqual([c for c in hi.calls if "/search/" in c[0] or "/fetch/" in c[0]], [])
+        self.assertIn("no new requests", b["from_cache"])
+        self.assertEqual(b["checked"], a["checked"])
+        with open(os.path.join(self.dir, T.LISTINGS_FILE), encoding="utf-8") as f:
+            cached = f.read()
+        self.assertNotIn(SELLER, cached)                                          # never the seller
+        self.assertNotIn("whisper", cached)
+        self.clock.t += T.LISTINGS_TTL + 1                                        # stale: searched again
+        c = FakeSite(listings)
+        self.run_find(G, st, "Bow", c, min_pct=0)
+        self.assertTrue([x for x in c.calls if "/search/" in x[0]])
 
 
 # ================================================================ rate limits
@@ -435,16 +445,15 @@ class RateLimits(Base):
         site = FakeSite(self.many(100))
         res = self.run_find(G, bow_state(G), "Bow", site, min_pct=0)
         f = site.fetches()
-        # broad: 2 calls, then 1 each for the two best-stat passes and the strict one; no listing twice
-        self.assertEqual(len(f), T.MAX_FETCH_CALLS // 2 + 3)
-        self.assertEqual(res["checked"], 50)
-        self.assertEqual([p["pass"] for p in res["passes"]][0], "broad")
+        self.assertEqual(len(f), T.MAX_FETCH_CALLS)                             # all 100 a search returns
+        self.assertEqual(res["checked"], 100)
+        self.assertEqual(res["searches"], 1)
         for url, body in f:
             self.assertIsNone(body)                                             # GET
             self.assertTrue(url.startswith("https://www.pathofexile.com/api/trade2/fetch/"))
             self.assertIn("?query=QID123", url)
             self.assertEqual(len(url.split("/fetch/")[1].split("?")[0].split(",")), 10)
-        self.assertEqual(len([c for c in site.calls if "/search/" in c[0]]), 4)                  # 4 passes
+        self.assertLessEqual(len([c for c in site.calls if "/search/" in c[0]]), 2)   # broad (+ best-N link)
         self.assertTrue(all(s <= T.MAX_SLEEP for s in self.clock.sleeps))
         self.assertGreaterEqual(sum(self.clock.sleeps), (T.MAX_FETCH_CALLS - 1) * T.FETCH_GAP)   # spaced out
 
@@ -457,6 +466,7 @@ class RateLimits(Base):
         self.assertIn(4.0, self.clock.sleeps)                                   # waited out the 4 s window
         pen = {"X-Rate-Limit-Rules": "Ip", "X-Rate-Limit-Ip": "12:4:10", "X-Rate-Limit-Ip-State": "13:4:60"}
         T.reset_limits()
+        os.remove(os.path.join(self.dir, T.LISTINGS_FILE))                     # not the cached listings
         site = FakeSite(self.many(30), fetch_headers={0: pen})
         res = self.run_find(G, bow_state(G), "Bow", site, min_pct=0)
         self.assertEqual(len(site.fetches()), 1)                                # a 60 s penalty: stop, no hammering
@@ -482,6 +492,7 @@ class RateLimits(Base):
         self.assertIn("try again in 40 s", res["error"])
         self.assertEqual(site.calls, [])                                        # nothing sent
         T.reset_limits()
+        os.remove(os.path.join(self.dir, T.LIMITS_FILE))                       # the shared state too
         T._limit["last"] = self.clock() - 2                                     # a search 2 s ago: wait 3 s
         site = FakeSite(self.many(5))
         res = self.run_find(G, st, "Bow", site)
@@ -687,3 +698,29 @@ class TopLink(unittest.TestCase):
         st = {"pob": {"level": 32}, "equipped": {}}
         self.assertEqual(T.player_level(T.at_level(st, 45)), 45)
         self.assertEqual(st["pob"]["level"], 32)
+
+
+class SharedPacing(Base):
+    """A new process (the upgrade hunt, Mordecai) must know about requests other runs just made."""
+
+    def test_limits_carry_over_between_runs(self):
+        G = gs("deadeye")
+        full = {"X-Rate-Limit-Rules": "Ip", "X-Rate-Limit-Ip": "12:4:10,16:12:300",
+                "X-Rate-Limit-Ip-State": "11:4:0,5:12:0"}               # one short of the max: pause
+        self.run_find(G, bow_state(G), "Bow", FakeSite([bow("A", "25-50")], fetch_headers={0: full}), min_pct=0)
+        self.assertTrue(os.path.exists(os.path.join(self.dir, T.LIMITS_FILE)))
+        T.reset_limits()                                             # a fresh process...
+        T.load_limits(self.dir)                                      # ...that reads the shared file
+        self.assertGreater(T.fetch_wait_needed(self.clock()), 0)
+
+    def test_cache_ignores_small_budget_moves(self):
+        G = gs("deadeye")
+        st = bow_state(G)
+        listings = [bow("Strong", "40-80", "1.25", price=(1, "exalted"))]
+        self.run_find(G, st, "Bow", FakeSite(listings), min_pct=0, max_price_ex=3)
+        again = FakeSite(listings)
+        res = self.run_find(G, st, "Bow", again, min_pct=0, max_price_ex=2.9)   # chaos rate moved a little
+        self.assertIn("from_cache", res)
+        bigger = FakeSite(listings)
+        self.run_find(G, st, "Bow", bigger, min_pct=0, max_price_ex=10)          # more budget: search again
+        self.assertTrue([c for c in bigger.calls if "/search/" in c[0]])
