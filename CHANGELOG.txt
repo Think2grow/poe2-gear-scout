@@ -1,3 +1,6 @@
+1.1.6 - 2026-12-13
+- Exact item searches. Tell Mordecai the stats you want ("a belt with 80 life, 20% lightning res and 2 charm slots") and the trade site returns only items with all of them, across every listing, each one scored for your build.
+
 1.1.5 - 2026-12-13
 - Fewer rate limits on trade searches. Each hunt is now one broad search; Gear Scout scores and filters up to 100 listings itself, reuses them for 15 minutes when you ask again, and all searches on your PC share one pace so the trade site doesn't lock you out.
 
