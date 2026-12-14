@@ -140,8 +140,8 @@ class NewTools(TmpDir):
 
     def test_appended_last_and_cache_stable(self):
         names = [t["name"] for t in M.TOOL_DEFS]
-        self.assertEqual(names[-7:], ["save_guide", "propose_build_profile", "find_trade_upgrades", "set_build_stage",
-                                     "recall", "rate_stat", "remember"])
+        self.assertEqual(names[-8:], ["save_guide", "propose_build_profile", "find_trade_upgrades", "set_build_stage",
+                                     "recall", "rate_stat", "remember", "trade_item_link"])
         self.assertEqual(names[0], "get_character")
         a = json.dumps(M.tool_definitions(M.DEFAULT_SETTINGS))
         self.assertEqual(a, json.dumps(M.tool_definitions(M.DEFAULT_SETTINGS)))

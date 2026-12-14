@@ -842,7 +842,9 @@ TOOL_DEFS = [
                     "future level ('a bow I can use at 45'). top_link is a second search that shows only the best "
                     "few listings. Present the results as a short table (name, upgrade %, price in ex, level), "
                     "recommend ONE with a one-line reason (the stat that matters most for the build, value for the "
-                    "price; a 1% better item at triple the price isn't the pick), and give top_link. When the player "
+                    "price; a 1% better item at triple the price isn't the pick), and give the link that opens only "
+                    "that item: item_link when the pick is result 1, otherwise call trade_item_link with its rank. "
+                    "Never give url or top_link as the way to find the pick: they open many listings. When the player "
                     "names the item they want ('a belt with 80 life, 20% lightning res and 2 charm slots'), pass "
                     "exact_stats: the trade site then returns only listings with every one of those stats, across "
                     "all listings, and every match comes back scored (not only upgrades). If a stat can't be matched "
@@ -915,6 +917,14 @@ TOOL_DEFS = [
                     "level range, when this build goes crit). recall finds it later. One fact per note.",
      "input_schema": _schema({"topic": dict(_S, description="Short topic, e.g. 'Life on hit vs leech'"),
                               "note": _S, "source": _S}, ["topic", "note"])},
+    {"name": "trade_item_link",
+     "description": "A trade site link that opens only one listing from the last find_trade_upgrades results "
+                    "(searched by its base, every mod at its value and its price), so the player doesn't hunt for "
+                    "it among thousands. Call it for the listing you recommend when it isn't result 1 (result 1 "
+                    "already comes with item_link). Returns name, url and shows (how many listings the link opens).",
+     "input_schema": _schema({"rank": {"type": "integer", "minimum": 1, "maximum": 10,
+                                       "description": "The listing's number in the last results (1 = first)"}},
+                             ["rank"])},
 ]
 LOCAL_TOOLS = {t["name"] for t in TOOL_DEFS}
 
@@ -1313,6 +1323,8 @@ class ToolBox:
                                       price_ex=h.get("price_ex", craft.price), **kw)
         if res.get("error"):
             return {k: res[k] for k in ("error", "unmatched", "matched") if k in res}
+        self._last_trade = {"entries": res.pop("_pick_entries", []), "query": res.pop("_pick_query", None),
+                            "league": res.get("league"), "names": [r["name"] for r in res.get("results") or []]}
         res["definitions"] = ("upgrade_pct is the slot's measure: " +
                               ("damage_pct" if res["measure"] == "damage" else "the larger of damage_pct and defense_pct")
                               + ". damage_pct: the build's damage model for the whole worn set with this item "
@@ -1320,8 +1332,32 @@ class ToolBox:
                                 "Gear Scout estimates, not in-game numbers. price_ex: approximate Exalted Orbs.")
         if self.notify:
             self.notify("trade", {k: res.get(k) for k in ("slot", "url", "results", "checked", "matching",
-                                                          "min_upgrade_pct", "measure", "league", "top_link")})
+                                                          "min_upgrade_pct", "measure", "league", "top_link",
+                                                          "item_link")})
         return res
+
+    def trade_item_link(self, rank):
+        """A trade link that opens only listing #rank of the last find_trade_upgrades (one search)."""
+        last = getattr(self, "_last_trade", None) or {}
+        entries = last.get("entries") or []
+        if not entries or not last.get("query"):
+            return {"error": "No trade results yet: call find_trade_upgrades first."}
+        if not 1 <= int(rank) <= len(entries):
+            return {"error": f"rank must be 1 to {len(entries)} (the listings last shown)."}
+        h = self.trade_hooks
+        kw = {k: h[k] for k in ("request", "clock", "sleep") if k in h}
+        TR.load_limits(self.app_dir)
+        try:
+            il = TR.item_link(last["query"], entries[int(rank) - 1], last["league"], **kw)
+        finally:
+            TR.save_limits(self.app_dir)
+        if not il:
+            return {"error": "Couldn't make that link (the trade site is busy or the listing has no stat ids). "
+                             "Give the search link and the item's name instead."}
+        il["rank"] = int(rank)
+        if self.notify:
+            self.notify("trade_item", il)
+        return il
 
     # ---------------- saved knowledge (stat_knowledge.json: the checker reads the ratings, recall reads both)
     def _knowledge_path(self):
@@ -1488,6 +1524,8 @@ class ToolBox:
                                      data["reason"], data["source"])
             elif name == "remember":
                 res = self.remember(data["topic"], data["note"], data.get("source") or "")
+            elif name == "trade_item_link":
+                res = self.trade_item_link(int(data["rank"]))
             elif name == "find_trade_upgrades":
                 res = self.find_trade_upgrades(data["slot"], data.get("min_upgrade_pct", 0),
                                                data.get("max_price_exalted"), data.get("item_class"),
@@ -1573,7 +1611,9 @@ official trade site and scores real listings with Gear Scout's scorer. Give the 
 price; say in one line what the % means (damage: the build's damage with the item swapped in; defense: the life + \
 energy shield pool) and that these are Gear Scout's estimates, not exact in-game numbers. The player also sees a card \
 with the listings and an Open on trade site button. If nothing matched, say so and suggest a lower % or a higher \
-budget. Never invent listings or prices. When they name the stats they want on the item, pass exact_stats with each stat and its minimum: never turn a named item into a general upgrade hunt.
+budget. Never invent listings or prices. When they name the stats they want on the item, pass exact_stats with each stat and its minimum: never turn a named item into a general upgrade hunt. \
+Always end with the link that opens only the item you recommend: item_link for result 1, trade_item_link with its \
+rank for any other. Never send the player to the full search link to find it (it opens thousands of listings).
 - Say when you are unsure or the data doesn't cover something. Never invent node names, mod values or items.
 - Write in US English. Keep in-game names exactly as the game spells them (Armour, Energy Shield). Plain, direct \
 sentences; never use phrases like "honestly", "to be honest", "frankly", "candidly" or "the truth is".

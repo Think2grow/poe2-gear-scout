@@ -1319,6 +1319,81 @@ def top_query(query, top_entries, key_ids=()):
     return q
 
 
+ITEM_MOD_KEYS = ("implicitMods", "explicitMods", "fracturedMods", "enchantMods", "runeMods", "desecratedMods")
+
+
+def item_stats(entry):
+    """{trade stat id: value} for every mod a fetched listing shows with its stat id (implicit, explicit,
+    fractured, enchant/rune, desecrated); plain-text explicit mods fall back to listing_stats."""
+    out = {}
+    it = (entry or {}).get("item") or {}
+    for key in ITEM_MOD_KEYS:
+        for m in it.get(key) or []:
+            if not (isinstance(m, dict) and str(m.get("hash", "")).startswith("stat.")):
+                continue
+            text = re.sub(r"\[[^\]|]*\|([^\]]*)\]", r"\1", str(m.get("description", "")))
+            nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", text)]
+            if nums:
+                sid = m["hash"][5:]
+                out[sid] = out.get(sid, 0.0) + sum(nums) / len(nums)
+    for sid, v in listing_stats(entry).items():
+        out.setdefault(sid, v)
+    return out
+
+
+def item_query(query, entry):
+    """A search that finds this one listing and nothing else, so the player doesn't hunt for it among
+    thousands (Scott, 2026-12-13): its base (its name too when unique), every mod at its listed value, the
+    same level cap and category, and at most its price in its currency. None when it shows no stat ids."""
+    it = (entry or {}).get("item") or {}
+    stats = item_stats(entry)
+    if not stats or not it.get("baseType"):
+        return None
+    q = json.loads(json.dumps(query))
+    qq = q["query"]
+    qq["type"] = it["baseType"]
+    if str(it.get("rarity", "")).lower() == "unique" and it.get("name"):
+        qq["name"] = it["name"]
+    filters = []
+    for sid, v in stats.items():
+        filters.append({"id": sid, "value": {"min": math.floor(v)} if v >= 0 else {"max": math.ceil(v)}})
+    qq["stats"] = [{"type": "and", "filters": filters}]
+    flt = qq.setdefault("filters", {})
+    flt.pop("equipment_filters", None)
+    tf = (flt.get("type_filters") or {}).get("filters") or {}
+    tf.pop("rarity", None)                       # the base and mods already pin it down
+    dps = (it.get("extended") or {}).get("dps")
+    if isinstance(dps, (int, float)) and dps > 0:
+        flt["equipment_filters"] = {"filters": {"dps": {"min": math.floor(dps)}}}
+    price = listing_price(entry)
+    if price:
+        flt["trade_filters"] = {"filters": {"price": {"max": math.ceil(price["amount"]),
+                                                      "option": price["currency"]}}}
+    else:
+        flt.pop("trade_filters", None)
+    q["sort"] = {"price": "asc"}
+    return q
+
+
+def item_link(query, entry, league, request=None, clock=time.time, sleep=time.sleep):
+    """Run item_query: {"name", "url", "shows"} (shows = how many listings the link opens, 1 when only this
+    one), or None when it can't be made or the site asks to wait too long."""
+    q = item_query(query, entry)
+    if not q:
+        return None
+    try:
+        w = wait_needed(clock())
+        if w > MAX_SLEEP:
+            return None
+        if w > 0:
+            sleep(w)
+        tr = search(q, league, request=request, now=clock())
+    except (RateLimited, TradeError):
+        return None
+    it = entry.get("item") or {}
+    return {"name": it.get("name") or it.get("baseType"), "url": tr["url"], "shows": tr["total"]}
+
+
 def broad_query(plan, q):
     """One broad search: this slot, level and budget, any of the build's useful stats at a fair roll
     (half a good roll), must-haves kept, cheapest first. Gear Scout then scores every listing itself and
@@ -1570,10 +1645,13 @@ def find_scored_upgrades(G, C, state, slot, app_dir, *args, **kw):
 def _find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex=None, item_class=None,
                          limit=8, sort="upgrade", request=None, leagues=None, price_ex=None,
                          clock=time.time, sleep=time.sleep, max_fetch_calls=MAX_FETCH_CALLS,
-                         level=None, top_n=3, exact=None, base_type=None):
+                         level=None, top_n=3, exact=None, base_type=None, pick_link=True):
     """Search the trade site for this slot and score every listing fetched. Worker thread only.
     level: search for gear usable at that character level (default: the imported PoB level).
     top_n: also make a second search link that shows just the best top_n listings (0 = none).
+    pick_link: also make "item_link", a search that opens only the best listing (one more search).
+    "_pick_entries" (the shown listings, raw) and "_pick_query" let a caller make another listing's link
+    with item_link(); strip both before showing the result to anyone.
     exact: [{"stat", "min"?, "max"?}] searches for an item with every one of these stats instead of an
     upgrade hunt: the trade site does the filtering, across all listings, and every match is shown, scored
     (base_type narrows it to one base). A stat that can't be matched stops the search with close matches.
@@ -1684,6 +1762,14 @@ def _find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex
     out["results"] = results
     if level:
         out["for_level"] = int(level)
+    # the pick's own link: a search that opens only the first listing (Scott: "identify the item, then set up
+    # a search that will return only that item"). Others on request with item_link(out["_pick_query"], ...).
+    out["_pick_entries"] = [r["entry"] for r in good[:len(results)]]
+    out["_pick_query"] = query
+    if results and pick_link and (len(good) > 1 or (out.get("total_listed") or 0) > 1):
+        il = item_link(query, good[0]["entry"], league, request, clock, sleep)
+        if il:
+            out["item_link"] = dict(il, rank=1)
     key_ids = [f["id"] for grp in plan["query"]["query"].get("stats", []) for f in grp.get("filters", [])
                if f.get("id")]
     tq = top_query(plan["query"], [r["entry"] for r in good[:top_n]], key_ids) \

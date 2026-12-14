@@ -520,7 +520,7 @@ class Tool(Base):
                                 "clock": self.clock, "sleep": self.clock.sleep}
 
     def test_appended_last(self):
-        self.assertEqual([t["name"] for t in M.TOOL_DEFS][-6:-4], ["propose_build_profile", "find_trade_upgrades"])
+        self.assertEqual([t["name"] for t in M.TOOL_DEFS][-7:-5], ["propose_build_profile", "find_trade_upgrades"])
         self.assertIn("find_trade_upgrades", M.LOCAL_TOOLS)
         self.assertIn("find_trade_upgrades", M.system_prompt({"game_version": "1.0"}))
         self.assertIn("find_trade_upgrades", MU.TOOL_WORDS)
@@ -801,7 +801,8 @@ class ExactSearch(Base):
         site = FakeSite(listings)
         res = self.run_find(G, st, "Bow", site, exact=[{"stat": "attack speed", "min": 10}], max_price_ex=5)
         searches = [b for u, b in site.calls if "/search/" in u]
-        self.assertEqual(len(searches), 1)                                      # no best-N link search
+        self.assertEqual(len(searches), 1)                  # no best-N link; no pick link (no stat ids here)
+        self.assertNotIn("item_link", res)
         self.assertEqual(searches[0]["query"]["stats"], [{"type": "and", "filters": [
             {"id": "explicit.stat_210067635", "value": {"min": 10.0}}]}])       # a bow: the local stat
         self.assertEqual(res["checked"], 2)
@@ -837,3 +838,105 @@ class HuntScript(unittest.TestCase):
         self.assertEqual(U.parse_stat("lightning res 20-30"), {"stat": "lightning res", "min": 20.0, "max": 30.0})
         self.assertEqual(U.parse_stat("lightning res 20%"), {"stat": "lightning res", "min": 20.0})
         self.assertEqual(U.parse_stat("Has # Charm Slot"), {"stat": "Has # Charm Slot"})
+
+
+# ================================================================ the pick's own link (only that listing)
+
+def hashed(name, base, mods, price=(1, "chaos"), implicit=()):
+    """A listing whose mods carry their trade stat ids, like the real fetch."""
+    e = entry(name, base, price=price)
+    e["item"]["explicitMods"] = [{"description": d, "hash": "stat." + sid} for sid, d in mods]
+    if implicit:
+        e["item"]["implicitMods"] = [{"description": d, "hash": "stat." + sid} for sid, d in implicit]
+    return e
+
+
+LIFE, LRES, ALLRES = "explicit.stat_3299347043", "explicit.stat_1671376347", "explicit.stat_2901986750"
+RARITY = "implicit.stat_3917489142"
+
+
+class ItemLink(Base):
+    FATE = (("Fate Noose", "Gold Amulet", [(LIFE, "+151 to maximum Life"), (LRES, "+25% to [Lightning|Lightning] Resistance"),
+                                           (ALLRES, "+6% to all [ElementalResistances|Elemental Resistances]")]),
+            {"implicit": [(RARITY, "17% increased [ItemRarity|Rarity of Items] found")]})
+
+    def test_query_pins_the_one_listing(self):
+        (name, base, mods), kw = self.FATE
+        e = hashed(name, base, mods, price=(1, "chaos"), **kw)
+        broad = {"query": {"status": {"option": "available"}, "stats": [{"type": "count", "filters": []}],
+                           "filters": {"type_filters": {"filters": {"category": {"option": "accessory.amulet"},
+                                                                    "rarity": {"option": "nonunique"}}},
+                                       "req_filters": {"filters": {"lvl": {"max": 50}}}}}, "sort": {"price": "asc"}}
+        q = T.item_query(broad, e)["query"]
+        self.assertEqual(q["type"], "Gold Amulet")
+        self.assertNotIn("name", q)                                    # a rare's name isn't searchable
+        self.assertEqual(sorted((f["id"], f["value"]["min"]) for f in q["stats"][0]["filters"]),
+                         sorted([(LIFE, 151), (LRES, 25), (ALLRES, 6), (RARITY, 17)]))
+        self.assertEqual(q["stats"][0]["type"], "and")
+        self.assertEqual(q["filters"]["trade_filters"], {"filters": {"price": {"max": 1, "option": "chaos"}}})
+        self.assertEqual(q["filters"]["req_filters"], {"filters": {"lvl": {"max": 50}}})
+        self.assertEqual(broad["query"]["stats"], [{"type": "count", "filters": []}])   # untouched
+        u = hashed("Doom Loop", "Gold Amulet", mods)
+        u["item"]["rarity"] = "Unique"
+        self.assertEqual(T.item_query(broad, u)["query"]["name"], "Doom Loop")
+        self.assertIsNone(T.item_query(broad, entry("Plain", "Gold Amulet")))          # nothing to pin it by
+
+    def test_hunt_returns_the_picks_link(self):
+        G = gs("deadeye")
+        st = deadeye_state(G)
+        (name, base, mods), kw = self.FATE
+        listings = [hashed(name, base, mods, **kw),
+                    hashed("Lesser Noose", base, [(LIFE, "+60 to maximum Life"), (LRES, "+10% to Lightning Resistance")])]
+        site = FakeSite(listings)
+        res = self.run_find(G, st, "Amulet", site, min_pct=0, top_n=0)
+        self.assertEqual(res["results"][0]["name"], "Fate Noose")
+        self.assertEqual(res["item_link"]["name"], "Fate Noose")
+        self.assertEqual(res["item_link"]["rank"], 1)
+        last = [b for u, b in site.calls if "/search/" in u][-1]["query"]
+        self.assertEqual(last["type"], "Gold Amulet")
+        self.assertIn({"id": LIFE, "value": {"min": 151}}, last["stats"][0]["filters"])
+        self.assertEqual(len(res["_pick_entries"]), len(res["results"]))
+
+
+
+class ItemLinkTool(Base):
+    def setUp(self):
+        super().setUp()
+        shutil.copy(os.path.join(REPO, "craft_data.json"), self.dir)
+        self.G = gs("deadeye")
+        self.st = deadeye_state(self.G)
+        self.box = M.ToolBox(self.G, lambda: self.st, M.Session(self.dir), M.GameData(self.dir), self.dir)
+        self.events = []
+        self.box.notify = lambda k, p: self.events.append((k, p))
+        self.box.trade_hooks = {"leagues": lambda: [LEAGUE], "price_ex": PRICES.get,
+                                "clock": self.clock, "sleep": self.clock.sleep}
+        (name, base, mods), kw = ItemLink.FATE
+        self.site = FakeSite([hashed(name, base, mods, **kw),
+                              hashed("Lesser Noose", base, [(LIFE, "+90 to maximum Life"),
+                                                            (LRES, "+12% to Lightning Resistance")])])
+        self.box.trade_hooks["request"] = self.site
+
+    def test_pick_link_and_another_rank(self):
+        text, err = self.box.run("trade_item_link", {"rank": 1})
+        self.assertTrue(err)
+        self.assertIn("find_trade_upgrades first", text)
+        text, err = self.box.run("find_trade_upgrades", {"slot": "Amulet"})
+        self.assertFalse(err, text)
+        out = json.loads(text)
+        self.assertNotIn("_pick_entries", out)                       # raw listings never reach the model
+        self.assertNotIn("_pick_query", out)
+        self.assertEqual(out["item_link"]["name"], out["results"][0]["name"])
+        self.assertEqual(self.events[-1][1]["item_link"], out["item_link"])       # the card's button
+        text, err = self.box.run("trade_item_link", {"rank": 2})
+        self.assertFalse(err, text)
+        il = json.loads(text)
+        self.assertEqual((il["name"], il["rank"]), (out["results"][1]["name"], 2))
+        self.assertEqual(self.events[-1][0], "trade_item")
+        last = [b for u, b in self.site.calls if "/search/" in u][-1]["query"]
+        self.assertEqual(last["type"], "Gold Amulet")
+        for secret in (SELLER, CHAR, "whisper"):
+            self.assertNotIn(secret, text)
+        text, err = self.box.run("trade_item_link", {"rank": 9})
+        self.assertTrue(err)
+        self.assertIn("rank must be 1 to 2", text)
+        self.assertIn("trade_item_link", M.system_prompt({"game_version": "1.0"}))

@@ -1,6 +1,6 @@
 """Upgrade hunt: search the PoE2 trade site for one gear slot, score every listing against the gear saved in
 Gear Scout, and print a short table of the best buys plus two links (the full search, and one showing only
-the best few). The same engine as Mordecai's trade search; printed compactly so a run costs few tokens.
+the best few), plus a link that opens only the pick (--pick N for another listing). The same engine as Mordecai's trade search; printed compactly so a run costs few tokens.
 
     py -3 tools\\upgrade_hunt.py bow --budget 5 --level 45
     py -3 tools\\upgrade_hunt.py ring --budget 20 --min 5 --app "C:\\path\\to\\Gear Scout"
@@ -32,6 +32,8 @@ def main(argv=None):
                     help='exact item: every --stat is required, e.g. --stat "maximum life 80" '
                          '--stat "lightning res 20" --stat "charm slot 2"')
     ap.add_argument("--base", default=None, help="exact item: only this base, e.g. 'Plate Belt'")
+    ap.add_argument("--pick", type=int, default=1,
+                    help="make the only-this-item link for listing N instead of the first (1 = best)")
     ap.add_argument("--app", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     a = ap.parse_args(argv)
 
@@ -55,7 +57,8 @@ def main(argv=None):
     craft.init(G)
     res = TR.find_scored_upgrades(G, craft, st, slot, app, min_pct=a.min_pct, max_price_ex=a.budget,
                                   limit=max(a.top, 1), sort=a.sort, price_ex=craft.price, level=a.level,
-                                  top_n=a.top, exact=[parse_stat(x) for x in a.stat] or None, base_type=a.base)
+                                  top_n=a.top, exact=[parse_stat(x) for x in a.stat] or None, base_type=a.base,
+                                  pick_link=a.pick == 1)
     if res.get("error"):
         print("Error:", res["error"])
         for p in res.get("unmatched") or []:
@@ -83,6 +86,19 @@ def main(argv=None):
             print(f"   ! {w}")
     if not res["results"]:
         print(res.get("advice", "No upgrades found."))
+    il = res.get("item_link")
+    entries = res.get("_pick_entries") or []
+    if a.pick != 1 and 1 <= a.pick <= len(entries):
+        TR.load_limits(app)
+        try:
+            il = TR.item_link(res["_pick_query"], entries[a.pick - 1], res["league"])
+        finally:
+            TR.save_limits(app)
+        if il:
+            il["rank"] = a.pick
+    if il:
+        only = "only that listing" if il["shows"] == 1 else f"{il['shows']} listings match it"
+        print(f"Pick #{il['rank']} {il['name']} link ({only}): {il['url']}")
     top = res.get("top_link")
     if top:
         print(f"Best {len(top['best'])} link (shows {top['shows']} listings): {top['url']}")

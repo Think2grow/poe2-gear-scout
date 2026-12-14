@@ -39,6 +39,7 @@ TOOL_WORDS = {
     "save_guide": "saving the guide",
     "propose_build_profile": "preparing a build for Gear Scout",
     "find_trade_upgrades": "searching the trade site and scoring the listings",
+    "trade_item_link": "making a trade link for just that item",
     "set_build_stage": "updating what your gear checks count",
     "recall": "checking what I already know",
     "rate_stat": "saving that rating for your gear checks",
@@ -632,6 +633,8 @@ class MordecaiTab:
             self._profile_card(payload)
         elif kind == "trade":
             self._trade_card(payload)
+        elif kind == "trade_item":
+            self._item_link_card(payload)
         elif kind == "stage":
             what = payload.get("label") or payload.get("switch", "")
             self.note(f"Gear checks: {what} {'now count' if payload.get('on') else 'no longer count'}. "
@@ -751,6 +754,16 @@ class MordecaiTab:
                 opener(top["url"])
             except Exception:
                 msg.config(text=f"Open this link: {top['url']}")
+        pick = res.get("item_link") or {}
+
+        def open_pick():
+            opener = self.ctx.get("open_url") or webbrowser.open
+            try:
+                opener(pick["url"])
+            except Exception:
+                msg.config(text=f"Open this link: {pick['url']}")
+        if pick.get("url"):
+            self.ctx["button"](row, f"Open {pick.get('name') or 'the pick'} only", open_pick, padx=(0, 6))
         if top.get("url"):
             self.ctx["button"](row, f"Open the best {len(top.get('best') or [])}", open_top, padx=(0, 6))
         msg.pack(fill="x", pady=(4, 0))
@@ -758,7 +771,41 @@ class MordecaiTab:
                            T.mark_set("livestart", "end-1c")))
         self.session.transcript.append(("note", title + (f": {url}" if url else "")))
         self.cards.append({"frame": card, "trade": res, "rows": labels, "open": open_site, "copy": copy,
-                           "open_top": open_top})
+                           "open_top": open_top, "open_pick": open_pick})
+        self._scroll_end()
+        return card
+
+    def _item_link_card(self, il):
+        """One button that opens the trade site on just the item Mordecai picked."""
+        tk, C, F = self.tk, self.C, self.F
+        import webbrowser
+        if self.live["in_text"]:
+            self._text_end()
+        if self.live.get("all", "").strip():
+            self.session.transcript.append(("m", self.live["all"].strip()))
+            self.live["all"] = ""
+        name = il.get("name") or "the pick"
+        shows = il.get("shows")
+        card = tk.Frame(self.T, bg=C["inset"], highlightthickness=1, highlightbackground=C["gold"], padx=12, pady=9)
+        note = f"Trade link for {name}" + (" (only that listing)" if shows == 1 else
+                                            f" ({shows} listings match it)" if shows else "")
+        tk.Label(card, text=note, bg=C["inset"], fg=C["head"], font=(F["body"][0], F["body"][1], "bold"),
+                 anchor="w").pack(fill="x")
+        msg = tk.Label(card, text="", bg=C["inset"], fg=C["dim"], font=F["small"], anchor="w", justify="left")
+
+        def open_it():
+            opener = self.ctx.get("open_url") or webbrowser.open
+            try:
+                opener(il["url"])
+            except Exception:
+                msg.config(text=f"Open this link: {il['url']}")
+        row = tk.Frame(card, bg=C["inset"]); row.pack(fill="x", pady=(6, 0))
+        self.ctx["button"](row, f"Open {name} on trade site", open_it, padx=(0, 6))
+        msg.pack(fill="x", pady=(4, 0))
+        self._w(lambda T: (T.window_create("end", window=card, padx=12, pady=4), T.insert("end", "\n"),
+                           T.mark_set("livestart", "end-1c")))
+        self.session.transcript.append(("note", f"{note}: {il.get('url')}"))
+        self.cards.append({"frame": card, "item_link": il, "open": open_it})
         self._scroll_end()
         return card
 
