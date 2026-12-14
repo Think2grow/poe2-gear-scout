@@ -724,3 +724,116 @@ class SharedPacing(Base):
         bigger = FakeSite(listings)
         self.run_find(G, st, "Bow", bigger, min_pct=0, max_price_ex=10)          # more budget: search again
         self.assertTrue([c for c in bigger.calls if "/search/" in c[0]])
+
+
+# ================================================================ exact item searches
+
+def stat_index(*entries):
+    """A StatIndex from (group, id, text) triples, plus the fixture's."""
+    doc = fixture("trade2_stats_subset.json")
+    doc = json.loads(json.dumps(doc))
+    for gid, sid, text in entries:
+        grp = next((g for g in doc["result"] if g["id"] == gid), None)
+        if grp is None:
+            grp = {"id": gid, "entries": []}
+            doc["result"].append(grp)
+        grp["entries"].append({"id": sid, "text": text})
+    return T.StatIndex(doc)
+
+
+class ExactStats(NoNetwork):
+    """'A belt with 80 life, 20% lightning res and 2 charm slots': every stat matched to one trade filter."""
+
+    def setUp(self):
+        super().setUp()
+        self.idx = stat_index(("explicit", "explicit.stat_charm", "Has # Charm Slot"),
+                              ("explicit", "explicit.stat_charm_g", "# Charm Slot (Global)"),
+                              ("implicit", "implicit.stat_charm", "Has # Charm Slot"),
+                              ("explicit", "explicit.stat_regen", "# Life Regeneration per second"),
+                              ("explicit", "explicit.stat_regen_pct", "#% increased Life Regeneration rate"),
+                              ("explicit", "explicit.stat_map", "Map has #% increased Monster Rarity"))
+
+    def test_player_words(self):
+        r = lambda t, **kw: T.resolve_stat(self.idx, t, **kw)[0]
+        self.assertEqual(r("life"), "pseudo.pseudo_total_life")                  # totals win
+        self.assertEqual(r("+# to maximum Life"), "pseudo.pseudo_total_life")
+        self.assertEqual(r("lightning res"), "pseudo.pseudo_total_lightning_resistance")
+        self.assertEqual(r("2 charm slots"), "explicit.stat_charm")             # same stat, local/global
+        self.assertEqual(r("rarity"), "explicit.stat_3917489142")              # map stats left out
+        self.assertEqual(r("attack speed", local=True), "explicit.stat_210067635")   # a weapon's own
+        self.assertEqual(r("attack speed"), "explicit.stat_681332047")
+        self.assertEqual(r("armour", local=True, equip=True), "equip.ar")      # an armour piece's total
+        self.assertEqual(r("pseudo.pseudo_total_life"), "pseudo.pseudo_total_life")   # an id as given
+
+    def test_ambiguous_or_unknown_is_not_guessed(self):
+        sid, close = T.resolve_stat(self.idx, "life regeneration")
+        self.assertIsNone(sid)
+        self.assertIn("# Life Regeneration per second", close)
+        self.assertIn("#% increased Life Regeneration rate", close)
+        self.assertEqual(T.resolve_stat(self.idx, "zebra stripes"), (None, []))
+
+    def test_query_requires_every_stat(self):
+        base = {"query": {"status": {"option": "available"}, "stats": [{"type": "count", "filters": []}],
+                          "filters": {"type_filters": {"filters": {"category": {"option": "accessory.belt"},
+                                                                   "rarity": {"option": "nonunique"}}},
+                                      "equipment_filters": {"filters": {"dps": {"min": 1}}}}}}
+        q, matched, problems = T.exact_query(base, [{"stat": "life", "min": 80}, {"stat": "lightning res", "min": 20},
+                                                    {"stat": "2 charm slots"}], self.idx)
+        self.assertEqual(problems, [])
+        self.assertEqual(q["query"]["stats"], [{"type": "and", "filters": [
+            {"id": "pseudo.pseudo_total_life", "value": {"min": 80.0}},
+            {"id": "pseudo.pseudo_total_lightning_resistance", "value": {"min": 20.0}}]},
+            {"type": "count", "value": {"min": 1}, "filters": [                 # a mod on one belt, the
+                {"id": "explicit.stat_charm", "value": {"min": 2.0}},           # base's own on another
+                {"id": "explicit.stat_charm_g", "value": {"min": 2.0}},
+                {"id": "implicit.stat_charm", "value": {"min": 2.0}}]}])        # the number in the words
+        self.assertNotIn("rarity", q["query"]["filters"]["type_filters"]["filters"])  # uniques too
+        self.assertNotIn("equipment_filters", q["query"]["filters"])
+        self.assertEqual(q["sort"], {"price": "asc"})
+        self.assertEqual(len(matched), 3)
+
+
+class ExactSearch(Base):
+    def test_one_search_every_match_scored(self):
+        G = gs("deadeye")
+        st = bow_state(G)
+        listings = [bow("Strong", "40-80", "1.25", price=(2, "exalted")), bow("Weak", "5-9", "1.00", price=(1, "exalted"))]
+        site = FakeSite(listings)
+        res = self.run_find(G, st, "Bow", site, exact=[{"stat": "attack speed", "min": 10}], max_price_ex=5)
+        searches = [b for u, b in site.calls if "/search/" in u]
+        self.assertEqual(len(searches), 1)                                      # no best-N link search
+        self.assertEqual(searches[0]["query"]["stats"], [{"type": "and", "filters": [
+            {"id": "explicit.stat_210067635", "value": {"min": 10.0}}]}])       # a bow: the local stat
+        self.assertEqual(res["checked"], 2)
+        self.assertEqual(len(res["results"]), 2)                                # the weak one too
+        self.assertEqual(res["results"][0]["name"], "Strong")                   # best first
+        self.assertIn("exact", res["searched_for"])
+        self.assertNotIn("over_budget", res["results"][0])
+        T.reset_limits()
+        os.remove(os.path.join(self.dir, T.LIMITS_FILE))
+        pricey = FakeSite([bow("Pricey", "40-80", "1.25", price=(3, "divine"))])    # the site let it through
+        res = self.run_find(G, st, "Bow", pricey, exact=[{"stat": "attack speed", "min": 12}], max_price_ex=5)
+        self.assertIn("poe.ninja", res["results"][0]["over_budget"])             # shown, marked
+
+    def test_unmatched_stat_searches_nothing(self):
+        G = gs("deadeye")
+        site = FakeSite([bow("A", "25-50")])
+        res = self.run_find(G, bow_state(G), "Bow", site, exact=[{"stat": "zebra stripes", "min": 3}])
+        self.assertIn("zebra stripes", res["error"])
+        self.assertEqual(res["unmatched"][0]["stat"], "zebra stripes")
+        self.assertEqual([c for c in site.calls if "/search/" in c[0]], [])
+
+    def test_mordecai_passes_exact_stats(self):
+        tool = next(t for t in M.TOOL_DEFS if t["name"] == "find_trade_upgrades")
+        self.assertIn("exact_stats", tool["input_schema"]["properties"])
+        self.assertIn("exact_stats", M.SYSTEM_PROMPT if hasattr(M, "SYSTEM_PROMPT") else json.dumps(tool))
+
+
+class HuntScript(unittest.TestCase):
+    def test_parse_stat(self):
+        sys.path.insert(0, os.path.join(REPO, "tools"))
+        import upgrade_hunt as U
+        self.assertEqual(U.parse_stat("maximum life 80"), {"stat": "maximum life", "min": 80.0})
+        self.assertEqual(U.parse_stat("lightning res 20-30"), {"stat": "lightning res", "min": 20.0, "max": 30.0})
+        self.assertEqual(U.parse_stat("lightning res 20%"), {"stat": "lightning res", "min": 20.0})
+        self.assertEqual(U.parse_stat("Has # Charm Slot"), {"stat": "Has # Charm Slot"})

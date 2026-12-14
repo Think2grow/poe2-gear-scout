@@ -49,7 +49,7 @@ MAX_FETCH_CALLS = 10               # every listing one search returns (100), pac
 LISTINGS_TTL = 15 * 60             # a search's listings are reused this long (no new requests)
 LISTINGS_FILE = "trade_listings_cache.json"   # a user file: item data and prices only, never sellers
 MAX_SLEEP = 6.0                    # a worker waits out a limit this short; longer = "try again in N s"
-KEEP_GROUPS = ("pseudo", "explicit")
+KEEP_GROUPS = ("pseudo", "explicit", "implicit")
 
 # ---------------------------------------------------------------- errors
 
@@ -387,13 +387,14 @@ def load_stats(app_dir, request=None, now=None, allow_fetch=True):
     except Exception:
         cached = None
     fresh = isinstance(cached, dict) and isinstance(cached.get("stats"), dict) \
-        and now - float(cached.get("fetched") or 0) < STATS_MAX_AGE
+        and now - float(cached.get("fetched") or 0) < STATS_MAX_AGE \
+        and cached.get("groups") == list(KEEP_GROUPS)     # a cache saved before implicits were kept: refresh
     if not fresh and allow_fetch:
         try:
             doc, _ = (request or _request)(STATS_URL)
             slim = _slim(doc)
             if sum(len(g["entries"]) for g in slim["result"]) > 100:
-                cached = {"fetched": now, "stats": slim}
+                cached = {"fetched": now, "stats": slim, "groups": list(KEEP_GROUPS)}
                 tmp = cache_path(app_dir) + ".tmp"
                 try:
                     with open(tmp, "w", encoding="utf-8") as f:
@@ -1370,6 +1371,184 @@ def store_listings(app_dir, key, now, url, total, entries, cap=None):
         pass
 
 
+# Words players use -> the trade site's wording (matched as whole words, before the stat list is searched)
+STAT_WORDS = {"res": "resistance", "resist": "resistance", "resists": "resistance", "resistances": "resistance",
+              "ms": "movement speed", "movespeed": "movement speed", "armor": "armour",
+              "es": "energy shield", "hp": "life", "crit": "critical", "inc": "increased",
+              "dmg": "damage", "ele": "elemental", "str": "strength", "dex": "dexterity",
+              "int": "intelligence", "acc": "accuracy", "proj": "projectile", "slots": "slot",
+              "charms": "charm", "lvl": "level", "levels": "level", "skill": "skills"}
+FILLER = {"%", "to", "of", "your", "has", "total", "global", "local", "maximum", "a", "the", "with", "an"}
+OFF_TOPIC = {"map", "maps", "monster", "monsters", "expedition", "allocates", "forgemark", "area", "areas",
+             "waystone", "tablet", "ritual", "delirium", "breach", "abyss", "boss", "bosses", "sanctum"}
+# The item's own totals (equipment filters) for armour and weapons
+EQUIP_WORDS = {("armour",): "ar", ("evasion",): "ev", ("evasion", "rating"): "ev", ("energy", "shield"): "es",
+               ("dps",): "dps", ("total", "dps"): "dps", ("physical", "dps"): "pdps", ("pdps",): "pdps",
+               ("elemental", "dps"): "edps", ("edps",): "edps", ("attacks", "per", "second"): "aps",
+               ("aps",): "aps"}
+EQUIP_TEXT = {"ar": "Armour", "ev": "Evasion Rating", "es": "Energy Shield", "dps": "DPS",
+              "pdps": "Physical DPS", "edps": "Elemental DPS", "aps": "Attacks per Second"}
+
+
+def _stat_words(text):
+    t = norm_text(text).replace("#", " ")
+    t = re.sub(r"\ball (ele |elemental )?res(ist(ance)?s?)?\b", "all elemental resistances", t)
+    words = []
+    for w in re.findall(r"[a-z%]+", t):
+        words += STAT_WORDS.get(w, w).split()
+    return words
+
+
+def _plain(text):
+    return re.sub(r"\s*\((local|global)\)", "", text.lower()).replace("has ", "").strip()
+
+
+def same_stat_ids(idx, sid):
+    """Every explicit or implicit id with the same wording as this one ('Has # Charm Slot' is a base
+    implicit on one belt and a mod on another): the item matches if any of them does."""
+    if sid.startswith(("pseudo.", "equip.")) or not idx.has(sid):
+        return [sid]
+    want, loc = _plain(idx.texts[sid]), "(local)" in idx.texts[sid].lower()   # a weapon's own attack speed
+    return [sid] + [i for i, t in idx.texts.items()                           # isn't the global one
+                    if i != sid and not i.startswith("pseudo.") and _plain(t) == want
+                    and ("(local)" in t.lower()) == loc]
+
+
+def resolve_stat(idx, text, local=False, equip=False):
+    """The trade stat id for a stat as a player names it ("lightning res", "+# to maximum Life",
+    "2 charm slots", "armour", or a stat id). Returns (id, the site's text) or (None, [close matches]).
+    Totals (pseudo stats) win, so "lightning res" also counts an all-resistances mod; then explicit mods,
+    then implicits. local: the item is a weapon or armour piece, so "(Local)" mods are the ones meant, and
+    equip: "armour", "dps"... mean the item's own total (returned as "equip.<id>").
+    A name that fits several different stats about equally well is ambiguous: no guess."""
+    text = (text or "").strip()
+    if text in PSEUDO_TEXT or idx.has(text):
+        return text, PSEUDO_TEXT.get(text) or idx.texts[text]
+    if text.startswith("equip.") and text[6:] in EQUIP_TEXT:
+        return text, EQUIP_TEXT[text[6:]]
+    t = norm_text(text)
+    for cand in (t, "#" + t, "# " + t):
+        if cand in PSEUDO:
+            return PSEUDO[cand], PSEUDO_TEXT[PSEUDO[cand]]
+    if "#" in t:
+        sid = idx.explicit(text, local=local)
+        if sid:
+            return sid, idx.texts[sid]
+    want = [w for w in _stat_words(text) if w not in FILLER]
+    if equip and tuple(want) in EQUIP_WORDS:
+        eid = EQUIP_WORDS[tuple(want)]
+        return "equip." + eid, EQUIP_TEXT[eid]
+    want = set(want)
+    if not want:
+        return None, []
+    pool = dict(PSEUDO_TEXT)
+    pool.update(idx.texts)
+    order = {"pseudo": 0, "explicit": 1, "implicit": 2}
+    hits = []
+    for sid, stext in pool.items():
+        words = set(_stat_words(stext))
+        if not want <= words or (words & OFF_TOPIC) - want:
+            continue
+        is_local = "(local)" in stext.lower()
+        hits.append((len(words - want - FILLER), order.get(sid.split(".")[0], 3), is_local != local,
+                     len(stext), sid, stext))
+    if not hits:
+        return None, []
+    hits.sort()
+    best = hits[0]
+    rivals = [h for h in hits[1:] if h[:3] == best[:3] and _plain(h[5]) != _plain(best[5])]
+    if rivals:
+        seen, close = set(), []
+        for h in hits:
+            if h[5] not in seen:
+                seen.add(h[5])
+                close.append(h[5])
+        return None, close[:6]
+    return best[4], best[5]
+
+
+def exact_query(base, wants, idx, local=False):
+    """The search for an item with exactly these stats, every one required. wants: [{"stat", "min"?, "max"?}]
+    (a number in the stat's own words is its minimum when no min is given: "2 charm slots").
+    Returns (query, [{"asked", "searched", "min"?, "max"?}], problems): problems lists the stats that couldn't
+    be matched, with close matches, and then nothing should be searched."""
+    q = json.loads(json.dumps(base))
+    filt = q["query"]["filters"]
+    filt.pop("equipment_filters", None)
+    (filt.get("type_filters") or {}).get("filters", {}).pop("rarity", None)
+    stat_f, equip_f, matched, problems, any_of = [], {}, [], [], []
+    for w in wants or []:
+        asked = str(w.get("stat", ""))
+        sid, found = resolve_stat(idx, asked, local=local, equip=local)
+        if not sid:
+            problems.append({"stat": asked, "close_matches": found})
+            continue
+        value = {k: float(w[k]) for k in ("min", "max") if w.get(k) is not None}
+        if not value and not sid.startswith("equip."):
+            n = re.findall(r"-?\d+(?:\.\d+)?", asked)
+            if len(n) == 1 and asked.strip() not in PSEUDO_TEXT and not idx.has(asked.strip()):
+                value = {"min": float(n[0])}
+        if sid.startswith("equip."):
+            equip_f[sid[6:]] = value
+        else:
+            ids = same_stat_ids(idx, sid)
+            if len(ids) == 1:
+                stat_f.append({"id": sid, "value": value} if value else {"id": sid})
+            else:
+                any_of.append({"type": "count", "value": {"min": 1},
+                               "filters": [{"id": i, "value": value} if value else {"id": i} for i in ids]})
+        matched.append({"asked": asked, "searched": found, **value})
+    q["query"]["stats"] = ([{"type": "and", "filters": stat_f}] if stat_f else []) + any_of
+    if equip_f:
+        filt["equipment_filters"] = {"filters": equip_f}
+    q["sort"] = {"price": "asc"}
+    return q, matched, problems
+
+
+def run_search(query, league, app_dir, request=None, clock=time.time, sleep=time.sleep,
+               max_fetch_calls=MAX_FETCH_CALLS):
+    """One search and up to max_fetch_calls fetches, paced by the site's headers; listings reused from the
+    cache for LISTINGS_TTL (the key ignores the price cap, which moves with the chaos rate; a cache made
+    with a smaller budget isn't reused). Returns {"entries", "stopped", "url", "total_listed", "searches",
+    "from_cache"?}. Raises RateLimited when the search itself has to wait too long."""
+    cap = (((query["query"]["filters"].get("trade_filters") or {}).get("filters") or {}).get("price") or {}).get("max")
+    keyq = json.loads(json.dumps(query))
+    keyq["query"]["filters"].pop("trade_filters", None)
+    key = league + "|" + json.dumps(keyq, sort_keys=True)
+    hit = cached_listings(app_dir, key, clock())
+    if hit and hit.get("cap") is not None and (cap is None or float(hit["cap"]) < float(cap) * 0.95):
+        hit = None
+    if hit:
+        entries = list(hit.get("entries") or [])
+        return {"entries": entries, "stopped": None, "url": hit.get("url"),
+                "total_listed": hit.get("total", len(entries)), "searches": 0,
+                "from_cache": f"listings from {int((clock() - hit['at']) // 60)} min ago (no new requests)"}
+    w = wait_needed(clock())
+    if w > MAX_SLEEP:
+        raise RateLimited(w)
+    if w > 0:
+        sleep(w)
+    res = search(query, league, request=request, now=clock())
+    entries, stopped = [], None
+    ids = res["ids"][:max_fetch_calls * FETCH_IDS]
+    for i in range(0, len(ids), FETCH_IDS):
+        w = fetch_wait_needed(clock())
+        if w > MAX_SLEEP:
+            stopped = f"stopped after {len(entries)} listings: {RateLimited(w)}"
+            break
+        if w > 0:
+            sleep(w)
+        try:
+            entries += fetch(ids[i:i + FETCH_IDS], res["id"], request=request, now=clock())
+        except RateLimited as ex:
+            stopped = f"stopped after {len(entries)} listings: {ex}"
+            break
+    if entries and not stopped:
+        store_listings(app_dir, key, clock(), res["url"], res["total"], entries, cap)
+    return {"entries": entries, "stopped": stopped, "url": res["url"], "total_listed": res["total"],
+            "searches": 1}
+
+
 def at_level(state, level):
     """A copy of the state as if the character were this level (searching for gear to use later)."""
     st = json.loads(json.dumps(state))
@@ -1391,10 +1570,13 @@ def find_scored_upgrades(G, C, state, slot, app_dir, *args, **kw):
 def _find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex=None, item_class=None,
                          limit=8, sort="upgrade", request=None, leagues=None, price_ex=None,
                          clock=time.time, sleep=time.sleep, max_fetch_calls=MAX_FETCH_CALLS,
-                         level=None, top_n=3):
+                         level=None, top_n=3, exact=None, base_type=None):
     """Search the trade site for this slot and score every listing fetched. Worker thread only.
     level: search for gear usable at that character level (default: the imported PoB level).
     top_n: also make a second search link that shows just the best top_n listings (0 = none).
+    exact: [{"stat", "min"?, "max"?}] searches for an item with every one of these stats instead of an
+    upgrade hunt: the trade site does the filtering, across all listings, and every match is shown, scored
+    (base_type narrows it to one base). A stat that can't be matched stops the search with close matches.
     Returns {"slot", "league", "url", "measure", "checked", "matching", "results": [...], "top_link"?, ...}
     or {"error", "limited"?}. Listings carry only item data and the price: never the seller."""
     if level:
@@ -1433,42 +1615,23 @@ def _find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex
         out = {"slot": slot, "league": league, "measure": measure, "searched_for": plan["preview"]}
         if plan.get("note"):
             out["search_note"] = plan["note"]
-        query = broad_query(plan, q)
-        cap = (((query["query"]["filters"].get("trade_filters") or {}).get("filters") or {}).get("price") or {}).get("max")
-        keyq = json.loads(json.dumps(query))
-        keyq["query"]["filters"].pop("trade_filters", None)
-        key = league + "|" + json.dumps(keyq, sort_keys=True)
-        hit = cached_listings(app_dir, key, clock())
-        if hit and hit.get("cap") is not None and (cap is None or float(hit["cap"]) < float(cap) * 0.95):
-            hit = None                               # cached with a smaller budget: not enough listings
-        entries, stopped = [], None
-        if hit:
-            entries = list(hit.get("entries") or [])
-            out.update(url=hit.get("url"), total_listed=hit.get("total", len(entries)), searches=0,
-                       from_cache=f"listings from {int((clock() - hit['at']) // 60)} min ago (no new requests)")
+        if exact:
+            if base_type:
+                q["type"] = base_type
+            query, matched, problems = exact_query({"query": q}, exact, stats,
+                                                   local=not cat.startswith("accessory."))
+            if problems:
+                return {"error": "Couldn't match " + ", ".join(repr(p["stat"]) for p in problems)
+                                 + " to a trade stat, so nothing was searched. Name it as the item shows it.",
+                        "unmatched": problems, "matched": matched}
+            out.update(searched_for="exact: " + "; ".join(
+                f"{m['searched']} {m.get('min', '')}{'-' + str(m['max']) if 'max' in m else '+' if 'min' in m else ''}"
+                for m in matched), exact=matched)
         else:
-            w = wait_needed(clock())
-            if w > MAX_SLEEP:
-                raise RateLimited(w)
-            if w > 0:
-                sleep(w)
-            res = search(query, league, request=request, now=clock())
-            out.update(url=res["url"], total_listed=res["total"], searches=1)
-            ids = res["ids"][:max_fetch_calls * FETCH_IDS]
-            for i in range(0, len(ids), FETCH_IDS):
-                w = fetch_wait_needed(clock())
-                if w > MAX_SLEEP:
-                    stopped = f"stopped after {len(entries)} listings: {RateLimited(w)}"
-                    break
-                if w > 0:
-                    sleep(w)
-                try:
-                    entries += fetch(ids[i:i + FETCH_IDS], res["id"], request=request, now=clock())
-                except RateLimited as ex:
-                    stopped = f"stopped after {len(entries)} listings: {ex}"
-                    break
-            if entries and not stopped:
-                store_listings(app_dir, key, clock(), res["url"], res["total"], entries, cap)
+            query = broad_query(plan, q)
+        got = run_search(query, league, app_dir, request, clock, sleep, max_fetch_calls)
+        entries, stopped = got.pop("entries"), got.pop("stopped")
+        out.update(got)
     except RateLimited as ex:
         return {"error": str(ex), "limited": True}
     except TradeError as ex:
@@ -1486,7 +1649,15 @@ def _find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex
         price = listing_price(e)
         rows.append({"item": item, "score": score, "price": price, "price_ex": to_exalted(price, price_ex),
                      "entry": e})
-    good = rank(rows, min_pct, measure, sort, max_price_ex, up_pts=getattr(G, "UP_PTS", 12.0))
+    if exact:                       # the site already filtered: show every match, scored, not only upgrades
+        big = float("inf")
+        good = sorted(rows, key=lambda r: (r.get("price_ex") if r.get("price_ex") is not None else big)
+                      if sort == "price" else (-r["score"]["points"] if measure != "damage"
+                                               else -upgrade_pct(r["score"], measure)))
+        # the site capped the price by its own currency rates; a match it let through that costs more at
+        # Gear Scout's (poe.ninja) rates is still shown, marked, since the player asked for this item
+    else:
+        good = rank(rows, min_pct, measure, sort, max_price_ex, up_pts=getattr(G, "UP_PTS", 12.0))
     worn = G.parse_item(state["equipped"][slot]) if state["equipped"].get(slot) else None
     out.update(compared_with=(worn["name"] if worn else f"nothing ({slot} is empty in Gear Scout)"),
                checked=len(rows), matching=len(good), min_upgrade_pct=min_pct, sort=sort)
@@ -1506,6 +1677,9 @@ def _find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex
             row["life_es_change"] = f"{s['life']:+d} life, {s['es']:+d} ES"
         if s["warnings"]:
             row["warnings"] = s["warnings"]
+        if exact and max_price_ex is not None and r.get("price_ex") is not None and r["price_ex"] > max_price_ex:
+            row["over_budget"] = (f"about {r['price_ex']:g} ex at poe.ninja prices (the trade site counts it "
+                                  f"under {max_price_ex:g} ex)")
         results.append(row)
     out["results"] = results
     if level:
@@ -1513,7 +1687,7 @@ def _find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex
     key_ids = [f["id"] for grp in plan["query"]["query"].get("stats", []) for f in grp.get("filters", [])
                if f.get("id")]
     tq = top_query(plan["query"], [r["entry"] for r in good[:top_n]], key_ids) \
-        if top_n and len(good) >= 2 else None
+        if top_n and len(good) >= 2 and not exact else None   # an exact search is its own link
     if tq:
         try:
             w = wait_needed(clock())
@@ -1525,7 +1699,10 @@ def _find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex
                                    "best": [r["item"]["name"] for r in good[:top_n]]}
         except (RateLimited, TradeError):
             pass
-    if not results:
+    if exact and not results:
+        out["advice"] = ("No listing has all of these stats" + (f" at {max_price_ex:g} ex or less"
+                         if max_price_ex is not None else "") + ". Lower a minimum or drop one stat.")
+    elif not results:
         out["advice"] = (f"None of the {len(rows)} listings checked is a {min_pct:g}%+ upgrade"
                          + (f" at {max_price_ex:g} ex or less" if max_price_ex is not None else "")
                          + ". Try a lower min_upgrade_pct" + (" or a higher max_price_exalted." if max_price_ex

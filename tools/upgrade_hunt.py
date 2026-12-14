@@ -10,6 +10,7 @@ Reads only; nothing is saved. Searches the official trade site (pathofexile.com)
 """
 import argparse
 import os
+import re
 import sys
 
 SLOTS = {"bow": "Bow", "weapon": "Weapon", "quiver": "Quiver", "offhand": "Off hand", "off hand": "Off hand",
@@ -27,6 +28,10 @@ def main(argv=None):
                     help="smallest upgrade %% (default 0: anything Gear Scout calls an UPGRADE)")
     ap.add_argument("--top", type=int, default=3, help="how many to show and put in the best-of link")
     ap.add_argument("--sort", choices=("upgrade", "value"), default="upgrade")
+    ap.add_argument("--stat", action="append", default=[], metavar='"STAT MIN[-MAX]"',
+                    help='exact item: every --stat is required, e.g. --stat "maximum life 80" '
+                         '--stat "lightning res 20" --stat "charm slot 2"')
+    ap.add_argument("--base", default=None, help="exact item: only this base, e.g. 'Plate Belt'")
     ap.add_argument("--app", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     a = ap.parse_args(argv)
 
@@ -50,21 +55,30 @@ def main(argv=None):
     craft.init(G)
     res = TR.find_scored_upgrades(G, craft, st, slot, app, min_pct=a.min_pct, max_price_ex=a.budget,
                                   limit=max(a.top, 1), sort=a.sort, price_ex=craft.price, level=a.level,
-                                  top_n=a.top)
+                                  top_n=a.top, exact=[parse_stat(x) for x in a.stat] or None, base_type=a.base)
     if res.get("error"):
         print("Error:", res["error"])
+        for p in res.get("unmatched") or []:
+            print(f"  {p['stat']!r} could mean: " + (" | ".join(p["close_matches"]) or "nothing found"))
         return 1
     lvl = res.get("for_level") or TR.player_level(st)
     print(f"{G.PROF['title']} | {res['slot']} vs {res['compared_with']} | league {res['league']}"
           + (f" | level {lvl} or lower" if lvl else "") + (f" | budget {a.budget:g} ex" if a.budget else ""))
     bar = f"{a.min_pct:g}%+ upgrades" if a.min_pct > 0 else "upgrades"
+    if res.get("exact"):
+        print("Exact search: " + "; ".join(
+            f"{m['searched']} " + (f"{m.get('min', ''):g}" if "min" in m else "")
+            + (f"-{m['max']:g}" if "max" in m else "+" if "min" in m else "") for m in res["exact"]))
+        bar = "listed (every one has all of these stats)"
     src = res.get("from_cache") or f"1 search, {res['total_listed']} listed"
     print(f"Scored {res['checked']} listings ({src}); {res['matching']} are {bar}.")
     for i, r in enumerate(res["results"][:a.top], 1):
         ex = f"~{r['price_ex']:g} ex" if r.get("price_ex") is not None else "price ?"
         extra = f", {r['life_es_change']}" if r.get("life_es_change") else ""
-        print(f"{i}. {r['name']} ({r['base']}) +{r['upgrade_pct']:g}% ({r['points']:+.0f} pts{extra}) | "
+        print(f"{i}. {r['name']} ({r['base']}) {r['upgrade_pct']:+g}% ({r['points']:+.0f} pts{extra}) | "
               f"{r['price']} ({ex}) | " + "; ".join(r["mods"]))
+        if r.get("over_budget"):
+            print(f"   ! over budget: {r['over_budget']}")
         for w in r.get("warnings") or []:
             print(f"   ! {w}")
     if not res["results"]:
@@ -76,6 +90,18 @@ def main(argv=None):
     if res.get("note"):
         print("Note:", res["note"])
     return 0
+
+
+def parse_stat(text):
+    """'maximum life 80' -> {"stat": "maximum life", "min": 80}; 'lightning res 20-30' -> min 20, max 30;
+    a number inside the words ('+# to Level of all Projectile Skills') stays part of the name."""
+    m = re.match(r"^(.*?)\s+(-?\d+(?:\.\d+)?)(?:\s*-\s*(-?\d+(?:\.\d+)?))?\s*%?$", text.strip())
+    if not m:
+        return {"stat": text.strip()}
+    out = {"stat": m.group(1).strip(), "min": float(m.group(2))}
+    if m.group(3):
+        out["max"] = float(m.group(3))
+    return out
 
 
 if __name__ == "__main__":

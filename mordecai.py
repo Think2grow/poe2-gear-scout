@@ -832,7 +832,7 @@ TOOL_DEFS = [
          ["profile"])},
     {"name": "find_trade_upgrades",
      "description": "Search the official PoE2 trade site for items that beat what the player wears in one slot, and "
-                    "score up to 40 real listings (cheapest first) with Gear Scout's own scorer against their worn set. "
+                    "score up to 100 real listings with Gear Scout's own scorer against their worn set. "
                     "Returns the best listings with damage_pct (the build's damage with the item swapped in), "
                     "defense_pct (the life + energy shield pool, weighted for the build), points (Gear Scout's scale, "
                     "12+ = upgrade), the price, short mods, how many listings were checked and matched, and the "
@@ -842,7 +842,11 @@ TOOL_DEFS = [
                     "future level ('a bow I can use at 45'). top_link is a second search that shows only the best "
                     "few listings. Present the results as a short table (name, upgrade %, price in ex, level), "
                     "recommend ONE with a one-line reason (the stat that matters most for the build, value for the "
-                    "price; a 1% better item at triple the price isn't the pick), and give top_link.",
+                    "price; a 1% better item at triple the price isn't the pick), and give top_link. When the player "
+                    "names the item they want ('a belt with 80 life, 20% lightning res and 2 charm slots'), pass "
+                    "exact_stats: the trade site then returns only listings with every one of those stats, across "
+                    "all listings, and every match comes back scored (not only upgrades). If a stat can't be matched "
+                    "the result lists close matches: ask the player which one, or pass that stat's exact text.",
      "input_schema": _schema({
          "slot": {"type": "string", "enum": ["Weapon", "Bow", "Off hand", "Quiver", "Helmet", "Body Armour", "Gloves",
                                              "Boots", "Belt", "Amulet", "Ring", "Ring 1", "Ring 2"],
@@ -859,7 +863,15 @@ TOOL_DEFS = [
          "sort": {"type": "string", "enum": ["upgrade", "value"],
                   "description": "upgrade: biggest upgrade first (default); value: upgrade % per exalted"},
          "at_level": {"type": ["integer", "null"], "minimum": 1, "maximum": 100,
-                      "description": "Only items usable at this character level (default: their current level)"}},
+                      "description": "Only items usable at this character level (default: their current level)"},
+         "exact_stats": {"type": "array", "maxItems": 8, "items": {"type": "object", "properties": {
+             "stat": dict(_S, description="The stat as the item shows it or the player says it: 'maximum Life', "
+                                          "'Lightning Resistance', 'Charm Slot', 'Movement Speed', 'Armour' (an "
+                                          "armour piece's total), 'dps' (a weapon's total)"),
+             "min": {"type": ["number", "null"]}, "max": {"type": ["number", "null"]}},
+             "required": ["stat"], "additionalProperties": False},
+             "description": "Only when the player names the item's stats: search for exactly these, all required"},
+         "base_type": dict(_S, description="With exact_stats: only this base, e.g. 'Plate Belt'")},
          ["slot"])},
     {"name": "set_build_stage",
      "description": "Switch a stat group on or off in Gear Scout's scoring for the stage the build is at. 'crit' "
@@ -1283,7 +1295,7 @@ class ToolBox:
         return slot, None
 
     def find_trade_upgrades(self, slot, min_upgrade_pct=0, max_price_exalted=None, item_class=None, limit=8,
-                            sort="upgrade", at_level=None):
+                            sort="upgrade", at_level=None, exact_stats=None, base_type=None):
         import craft
         real, err = self._trade_slot(slot)
         if err:
@@ -1297,9 +1309,10 @@ class ToolBox:
         res = TR.find_scored_upgrades(self.G, craft, st, real, self.app_dir, min_pct=float(min_upgrade_pct),
                                       max_price_ex=None if max_price_exalted is None else float(max_price_exalted),
                                       item_class=item_class, limit=limit, sort=sort, level=at_level,
+                                      exact=exact_stats or None, base_type=base_type or None,
                                       price_ex=h.get("price_ex", craft.price), **kw)
         if res.get("error"):
-            return {"error": res["error"]}
+            return {k: res[k] for k in ("error", "unmatched", "matched") if k in res}
         res["definitions"] = ("upgrade_pct is the slot's measure: " +
                               ("damage_pct" if res["measure"] == "damage" else "the larger of damage_pct and defense_pct")
                               + ". damage_pct: the build's damage model for the whole worn set with this item "
@@ -1479,7 +1492,8 @@ class ToolBox:
                 res = self.find_trade_upgrades(data["slot"], data.get("min_upgrade_pct", 0),
                                                data.get("max_price_exalted"), data.get("item_class"),
                                                int(data.get("limit", 8)), data.get("sort", "upgrade"),
-                                               data.get("at_level"))
+                                               data.get("at_level"), data.get("exact_stats"),
+                                               data.get("base_type"))
             else:
                 return f"Unknown tool {name}", True
         except FileNotFoundError as ex:
@@ -1559,7 +1573,7 @@ official trade site and scores real listings with Gear Scout's scorer. Give the 
 price; say in one line what the % means (damage: the build's damage with the item swapped in; defense: the life + \
 energy shield pool) and that these are Gear Scout's estimates, not exact in-game numbers. The player also sees a card \
 with the listings and an Open on trade site button. If nothing matched, say so and suggest a lower % or a higher \
-budget. Never invent listings or prices.
+budget. Never invent listings or prices. When they name the stats they want on the item, pass exact_stats with each stat and its minimum: never turn a named item into a general upgrade hunt.
 - Say when you are unsure or the data doesn't cover something. Never invent node names, mod values or items.
 - Write in US English. Keep in-game names exactly as the game spells them (Armour, Energy Shield). Plain, direct \
 sentences; never use phrases like "honestly", "to be honest", "frankly", "candidly" or "the truth is".
