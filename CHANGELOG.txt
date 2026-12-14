@@ -1,3 +1,6 @@
+1.1.5 - 2026-12-13
+- Fewer rate limits on trade searches. Each hunt is now one broad search; Gear Scout scores and filters up to 100 listings itself, reuses them for 15 minutes when you ask again, and all searches on your PC share one pace so the trade site doesn't lock you out.
+
 1.1.4 - 2026-12-13
 - Trade searches find real upgrades now. Mordecai and the upgrade hunt start broad and then narrow down (four searches, every listing scored against your gear), your budget is read correctly in exalted, and belts, armor and jewelry count as upgrades when Gear Scout says so, not only when they pass a % bar.
 
