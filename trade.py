@@ -846,7 +846,8 @@ def build_upgrade_plan(G, C, state, slot, stats, league, margin=None):
         notes.append("Even strong rolls on these stats rarely beat what you wear; these are the closest listings.")
     note = " ".join(notes) or None
     return {"query": query, "preview": preview, "terms": chosen, "musts": musts, "k": k, "f": f, "need": need,
-            "reachable": reachable, "slot": slot, "category": cat, "base": base_name, "note": note}
+            "reachable": reachable, "slot": slot, "category": cat, "base": base_name, "note": note,
+            "ranked": ranked}
 
 
 def build_base_plan(G, C, base_name, min_ilvl, league, state=None):
@@ -1163,15 +1164,20 @@ def upgrade_pct(score, measure):
     return score["damage_pct"] if measure == "damage" else max(score["damage_pct"], score["defense_pct"])
 
 
-def rank(rows, min_pct, measure, sort="upgrade", max_price_ex=None):
+def rank(rows, min_pct, measure, sort="upgrade", max_price_ex=None, up_pts=12.0):
     """Listings that clear the bar, best first. rows: dicts with a "score" and "price_ex".
     The bar: upgrade_pct >= min_pct on the slot's primary measure, points > 0, and (with a budget)
     an exalted price at or under it. sort "upgrade": biggest upgrade_pct first, cheaper first on ties;
-    "value": upgrade_pct per exalted (a price under 1 ex counts as 1 ex; unknown prices last)."""
+    "value": upgrade_pct per exalted (a price under 1 ex counts as 1 ex; unknown prices last).
+    min_pct 0: Gear Scout's own verdict decides (points >= up_pts, an UPGRADE), since a slot judged on
+    life/ES can be a big upgrade in points (+100 life) and still a small % of the whole pool. Slots judged on
+    either measure rank by points: that's the full verdict (resistances, attributes, life together)."""
     keep = []
     for r in rows:
         s = r.get("score")
-        if not s or s["points"] <= 0 or upgrade_pct(s, measure) < min_pct:
+        if not s or s["points"] <= 0:
+            continue
+        if (min_pct > 0 and upgrade_pct(s, measure) < min_pct) or (min_pct <= 0 and s["points"] < up_pts):
             continue
         if max_price_ex is not None and r.get("price_ex") is not None and r["price_ex"] > max_price_ex:
             continue
@@ -1181,6 +1187,8 @@ def rank(rows, min_pct, measure, sort="upgrade", max_price_ex=None):
         keep.sort(key=lambda r: (r.get("price_ex") is None,
                                  -upgrade_pct(r["score"], measure) / max(r.get("price_ex") or 1.0, 1.0),
                                  r.get("price_ex") if r.get("price_ex") is not None else big))
+    elif measure != "damage":
+        keep.sort(key=lambda r: (-r["score"]["points"], r.get("price_ex") if r.get("price_ex") is not None else big))
     else:
         keep.sort(key=lambda r: (-upgrade_pct(r["score"], measure),
                                  r.get("price_ex") if r.get("price_ex") is not None else big))
@@ -1274,6 +1282,43 @@ def top_query(query, top_entries, key_ids=()):
     return q
 
 
+def search_passes(plan, q, max_fetch_calls=MAX_FETCH_CALLS):
+    """[(label, query, fetch calls)]: broad first, then narrow, so cheap real upgrades aren't filtered out
+    by a strict guess. broad: any listing with one of the build's useful stats at a fair roll (must-haves
+    kept), cheapest first. best-<stat>: the two most valuable stats, strongest rolls first. strict: the
+    upgrade plan's own search. Every listing found is scored; the scorer decides, not the filters."""
+    base = json.loads(json.dumps({"query": q, "sort": {"price": "asc"}}))
+    base["query"]["filters"].pop("equipment_filters", None)
+    musts = [{"id": m["id"], "value": {"min": m["min"]}} for m in plan.get("musts", []) if "id" in m]
+    ranked = [t for t in plan.get("ranked") or [] if t.get("id")]
+
+    def make(stats, sort, equip=None):
+        b = json.loads(json.dumps(base))
+        b["query"]["stats"] = ([{"type": "and", "filters": musts}] if musts else []) + stats
+        if equip:
+            b["query"]["filters"]["equipment_filters"] = {"filters": equip}
+        b["sort"] = sort
+        return b
+
+    out = []
+    stat_terms_ = [t for t in ranked if t["kind"] == "stat"]
+    if stat_terms_:
+        out.append(("broad", make([{"type": "count", "value": {"min": 1}, "filters": [
+            {"id": t["id"], "value": {"min": max(1, math.floor(0.5 * t["good"]))}} for t in stat_terms_]}],
+            {"price": "asc"}), max(1, max_fetch_calls // 2)))
+    else:
+        out.append(("broad", make([], {"price": "asc"}), max(1, max_fetch_calls // 2)))
+    for t in ranked[:2]:
+        if t["kind"] == "stat":
+            out.append((f"best {t['label']}", make([{"type": "and", "filters": [
+                {"id": t["id"], "value": {"min": max(1, math.floor(0.3 * t["good"]))}}]}],
+                {"stat." + t["id"]: "desc"}), 1))
+        else:
+            out.append((f"best {t['label']}", make([], {t["id"]: "desc"}), 1))
+    out.append(("strict", json.loads(json.dumps(base | {"query": q})), 1))
+    return out
+
+
 def at_level(state, level):
     """A copy of the state as if the character were this level (searching for gear to use later)."""
     st = json.loads(json.dumps(state))
@@ -1319,31 +1364,52 @@ def find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex=
             cat = info[2]
             q["filters"]["type_filters"]["filters"]["category"]["option"] = cat
         if max_price_ex is not None:
-            # no "option": the trade site compares every listing's price as its Exalted Orb equivalent
-            q["filters"]["trade_filters"] = {"filters": {"price": {"max": max(1, int(math.floor(max_price_ex)))}}}
+            # no "option": the trade site reads the price box as Chaos Orb equivalent (checked 2026-12-13:
+            # "max 3" listed 3 chaos items), so the budget in exalted is turned into chaos
+            chaos_ex = to_exalted({"amount": 1.0, "currency": "chaos"}, price_ex)
+            cap = round(max_price_ex / chaos_ex, 2) if chaos_ex else max_price_ex
+            q["filters"]["trade_filters"] = {"filters": {"price": {"max": max(cap, 0.01)}}}
         measure = primary_measure(G, slot, cat)
-        w = wait_needed(clock())
-        if w > 0:
-            sleep(w)
-        res = search(plan["query"], league, request=request, now=clock())
-        out = {"slot": slot, "league": league, "url": res["url"], "total_listed": res["total"],
-               "measure": measure, "searched_for": plan["preview"]}
+        out = {"slot": slot, "league": league, "measure": measure, "searched_for": plan["preview"]}
         if plan.get("note"):
             out["search_note"] = plan["note"]
-        entries, stopped = [], None
-        ids = res["ids"]
-        for i in range(0, min(len(ids), max_fetch_calls * FETCH_IDS), FETCH_IDS):
-            w = fetch_wait_needed(clock())
+        entries, seen, stopped, passes = [], set(), None, []
+        for label, query, n in search_passes(plan, q, max_fetch_calls):
+            w = wait_needed(clock())
             if w > MAX_SLEEP:
-                stopped = f"stopped after {len(entries)} listings: {RateLimited(w)}"
+                stopped = f"stopped after {len(passes)} searches: {RateLimited(w)}"
                 break
             if w > 0:
                 sleep(w)
             try:
-                entries += fetch(ids[i:i + FETCH_IDS], res["id"], request=request, now=clock())
+                res = search(query, league, request=request, now=clock())
             except RateLimited as ex:
-                stopped = f"stopped after {len(entries)} listings: {ex}"
+                stopped = f"stopped after {len(passes)} searches: {ex}"
                 break
+            passes.append({"pass": label, "listed": res["total"], "url": res["url"]})
+            ids = [i for i in res["ids"] if i not in seen][:n * FETCH_IDS]
+            for i in range(0, len(ids), FETCH_IDS):
+                w = fetch_wait_needed(clock())
+                if w > MAX_SLEEP:
+                    stopped = f"stopped after {len(entries)} listings: {RateLimited(w)}"
+                    break
+                if w > 0:
+                    sleep(w)
+                try:
+                    got = fetch(ids[i:i + FETCH_IDS], res["id"], request=request, now=clock())
+                except RateLimited as ex:
+                    stopped = f"stopped after {len(entries)} listings: {ex}"
+                    break
+                for e in got:
+                    if e.get("id") not in seen:
+                        seen.add(e.get("id"))
+                        entries.append(e)
+            if stopped:
+                break
+        if not passes:
+            raise RateLimited(wait_needed(clock()) or MAX_SLEEP + 1)
+        broad = next((x for x in passes if x["pass"] == "broad"), passes[0])
+        out.update(url=broad["url"], total_listed=broad["listed"], passes=passes)
     except RateLimited as ex:
         return {"error": str(ex), "limited": True}
     except TradeError as ex:
@@ -1361,7 +1427,7 @@ def find_scored_upgrades(G, C, state, slot, app_dir, min_pct=10.0, max_price_ex=
         price = listing_price(e)
         rows.append({"item": item, "score": score, "price": price, "price_ex": to_exalted(price, price_ex),
                      "entry": e})
-    good = rank(rows, min_pct, measure, sort, max_price_ex)
+    good = rank(rows, min_pct, measure, sort, max_price_ex, up_pts=getattr(G, "UP_PTS", 12.0))
     worn = G.parse_item(state["equipped"][slot]) if state["equipped"].get(slot) else None
     out.update(compared_with=(worn["name"] if worn else f"nothing ({slot} is empty in Gear Scout)"),
                checked=len(rows), matching=len(good), min_upgrade_pct=min_pct, sort=sort)

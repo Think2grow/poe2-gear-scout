@@ -848,7 +848,9 @@ TOOL_DEFS = [
                                              "Boots", "Belt", "Amulet", "Ring", "Ring 1", "Ring 2"],
                   "description": "Gear slot. Weapon/Bow = the build's weapon slot, Off hand/Quiver = its off hand"},
          "min_upgrade_pct": {"type": "number", "minimum": 0, "maximum": 500,
-                             "description": "Smallest upgrade to list, in percent (default 10)"},
+                             "description": "Smallest upgrade to list, in percent. Default 0: anything Gear Scout calls an "
+                                            "UPGRADE (best for belts, armour, jewelry: +100 life is a small % "
+                                            "of the whole pool)"},
          "max_price_exalted": {"type": ["number", "null"], "minimum": 0,
                                "description": "Budget in Exalted Orbs (the trade site's exalted equivalent); null = any"},
          "item_class": {"type": "string", "enum": sorted(TR.WEAPON_CLASS_INFO),
@@ -1280,7 +1282,7 @@ class ToolBox:
             return G.PROF["offhand"], None
         return slot, None
 
-    def find_trade_upgrades(self, slot, min_upgrade_pct=10, max_price_exalted=None, item_class=None, limit=8,
+    def find_trade_upgrades(self, slot, min_upgrade_pct=0, max_price_exalted=None, item_class=None, limit=8,
                             sort="upgrade", at_level=None):
         import craft
         real, err = self._trade_slot(slot)
@@ -1474,7 +1476,7 @@ class ToolBox:
             elif name == "remember":
                 res = self.remember(data["topic"], data["note"], data.get("source") or "")
             elif name == "find_trade_upgrades":
-                res = self.find_trade_upgrades(data["slot"], data.get("min_upgrade_pct", 10),
+                res = self.find_trade_upgrades(data["slot"], data.get("min_upgrade_pct", 0),
                                                data.get("max_price_exalted"), data.get("item_class"),
                                                int(data.get("limit", 8)), data.get("sort", "upgrade"),
                                                data.get("at_level"))
@@ -1551,7 +1553,8 @@ offer to save it with save_guide, and call propose_build_profile when they want 
 it switched, and never propose again unless they ask for a change. Their current build is build_profile in \
 get_character.
 - Trade upgrades. When the player asks what to buy, for an upgrade on trade or for a better item under a budget, \
-call find_trade_upgrades (slot; min_upgrade_pct, default 10; max_price_exalted for a budget). It searches the \
+call find_trade_upgrades (slot; min_upgrade_pct, default 0 = anything Gear Scout calls an upgrade; \
+max_price_exalted for a budget). It searches the \
 official trade site and scores real listings with Gear Scout's scorer. Give the top few as name, damage %, life/ES %, \
 price; say in one line what the % means (damage: the build's damage with the item swapped in; defense: the life + \
 energy shield pool) and that these are Gear Scout's estimates, not exact in-game numbers. The player also sees a card \

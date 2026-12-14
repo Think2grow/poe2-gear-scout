@@ -119,7 +119,12 @@ class FakeSite:
         return [c for c in self.calls if "/api/trade2/fetch/" in c[0]]
 
     def search_body(self):
+        """The first search: the broad pass."""
         return next(b for u, b in self.calls if "/api/trade2/search/" in u)
+
+    def strict_body(self):
+        """The last search: the upgrade plan's own (strict) search."""
+        return [b for u, b in self.calls if "/api/trade2/search/" in u][-1]
 
 
 class Base(NoNetwork):
@@ -299,10 +304,14 @@ class Ranking(unittest.TestCase):
         dmg = T.rank(rows, 10, "damage")
         self.assertEqual([r["score"]["damage_pct"] for r in dmg], [12])           # only damage counts
         best = T.rank(rows, 10, "best")
-        self.assertEqual([r["score"]["points"] for r in best], [30, 40])          # 15% defense beats 12% damage
+        self.assertEqual([r["score"]["points"] for r in best], [40, 30])          # either measure: by points
         self.assertEqual(T.rank(rows, 10, "best", max_price_ex=3)[0]["price_ex"], 2)
         self.assertEqual(len(T.rank(rows, 10, "best", max_price_ex=1)), 0)
         self.assertEqual(len(T.rank(rows, 0, "damage")), 3)                       # points <= 0 never listed
+        # no % bar: Gear Scout's verdict decides; +100 life is a small % of the pool but a clear upgrade
+        belt = [self.row(0, 6.8, 101, 1.35), self.row(0, 9, 8, 1)]
+        self.assertEqual([r["score"]["points"] for r in T.rank(belt, 0, "best")], [101])
+        self.assertEqual(T.rank(belt, 10, "best"), [])
 
     def test_sorting(self):
         rows = [self.row(30, 0, 90, 100), self.row(15, 0, 45, 2), self.row(15, 0, 45, 1), self.row(12, 0, 35, None)]
@@ -332,7 +341,13 @@ class Searches(Base):
         listings[-1]["item"]["identified"] = False
         site = FakeSite(listings)
         res = self.run_find(G, st, "Bow", site, min_pct=10, limit=8)
-        q = site.search_body()["query"]
+        broad = site.search_body()["query"]
+        self.assertNotIn("equipment_filters", broad["filters"])                   # broad first
+        self.assertEqual(broad["stats"][-1]["type"], "count")
+        self.assertEqual(broad["stats"][-1]["value"], {"min": 1})
+        sorts = [b["sort"] for u, b in site.calls if "/api/trade2/search/" in u]
+        self.assertIn({"dps": "desc"}, sorts)                                       # strongest bows first
+        q = site.strict_body()["query"]
         self.assertEqual(q["filters"]["type_filters"]["filters"]["category"]["option"], "weapon.bow")
         self.assertEqual(q["filters"]["req_filters"]["filters"]["lvl"]["max"], 20)
         self.assertIn("dps", q["filters"]["equipment_filters"]["filters"])
@@ -353,8 +368,11 @@ class Searches(Base):
         st = bow_state(G)
         site = FakeSite([bow("Strong", "40-80", "1.25", price=(2, "divine")), bow("Weak", "18-38", "1.10")])
         res = self.run_find(G, st, "Bow", site, min_pct=10, max_price_ex=50)
-        self.assertEqual(site.search_body()["query"]["filters"]["trade_filters"],
-                         {"filters": {"price": {"max": 50}}})
+        chaos_ex = T.to_exalted({"amount": 1.0, "currency": "chaos"}, PRICES.get)
+        for u, b in site.calls:                       # the site reads the price box in chaos: 50 ex -> chaos
+            if "/api/trade2/search/" in u:
+                self.assertEqual(b["query"]["filters"]["trade_filters"],
+                                 {"filters": {"price": {"max": round(50 / chaos_ex, 2)}}})
         self.assertEqual(res["results"], [])                                    # 200 ex is over budget
         self.assertIn("Try a lower min_upgrade_pct or a higher max_price_exalted", res["advice"])
         self.assertEqual(res["checked"], 2)
@@ -402,7 +420,7 @@ class Searches(Base):
         self.run_find(G, st, "Boots", lo, min_pct=0)
         T.reset_limits()
         self.run_find(G, st, "Boots", hi, min_pct=40)
-        mins = lambda s: sum(f["value"]["min"] for g in s.search_body()["query"]["stats"] for f in g["filters"])
+        mins = lambda s: sum(f["value"]["min"] for g in s.strict_body()["query"]["stats"] for f in g["filters"])
         self.assertGreater(mins(hi), mins(lo))
 
 
@@ -417,14 +435,16 @@ class RateLimits(Base):
         site = FakeSite(self.many(100))
         res = self.run_find(G, bow_state(G), "Bow", site, min_pct=0)
         f = site.fetches()
-        self.assertEqual(len(f), T.MAX_FETCH_CALLS)                             # 4 calls, 40 listings at most
-        self.assertEqual(res["checked"], 40)
+        # broad: 2 calls, then 1 each for the two best-stat passes and the strict one; no listing twice
+        self.assertEqual(len(f), T.MAX_FETCH_CALLS // 2 + 3)
+        self.assertEqual(res["checked"], 50)
+        self.assertEqual([p["pass"] for p in res["passes"]][0], "broad")
         for url, body in f:
             self.assertIsNone(body)                                             # GET
             self.assertTrue(url.startswith("https://www.pathofexile.com/api/trade2/fetch/"))
             self.assertIn("?query=QID123", url)
             self.assertEqual(len(url.split("/fetch/")[1].split("?")[0].split(",")), 10)
-        self.assertEqual(len([c for c in site.calls if "/search/" in c[0]]), 1)
+        self.assertEqual(len([c for c in site.calls if "/search/" in c[0]]), 4)                  # 4 passes
         self.assertTrue(all(s <= T.MAX_SLEEP for s in self.clock.sleeps))
         self.assertGreaterEqual(sum(self.clock.sleeps), (T.MAX_FETCH_CALLS - 1) * T.FETCH_GAP)   # spaced out
 

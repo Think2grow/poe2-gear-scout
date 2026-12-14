@@ -23,7 +23,8 @@ def main(argv=None):
     ap.add_argument("slot", help="bow, quiver, helmet, body, gloves, boots, belt, amulet, ring, weapon, offhand")
     ap.add_argument("--budget", type=float, default=None, help="max price in exalted orbs")
     ap.add_argument("--level", type=int, default=None, help="usable at this character level (default: current)")
-    ap.add_argument("--min", type=float, default=10.0, dest="min_pct", help="smallest upgrade %% (default 10)")
+    ap.add_argument("--min", type=float, default=0.0, dest="min_pct",
+                    help="smallest upgrade %% (default 0: anything Gear Scout calls an UPGRADE)")
     ap.add_argument("--top", type=int, default=3, help="how many to show and put in the best-of link")
     ap.add_argument("--sort", choices=("upgrade", "value"), default="upgrade")
     ap.add_argument("--app", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -56,10 +57,14 @@ def main(argv=None):
     lvl = res.get("for_level") or TR.player_level(st)
     print(f"{G.PROF['title']} | {res['slot']} vs {res['compared_with']} | league {res['league']}"
           + (f" | level {lvl} or lower" if lvl else "") + (f" | budget {a.budget:g} ex" if a.budget else ""))
-    print(f"Checked {res['checked']} of {res['total_listed']} listed; {res['matching']} are {a.min_pct:g}%+ upgrades.")
+    bar = f"{a.min_pct:g}%+ upgrades" if a.min_pct > 0 else "upgrades"
+    print(f"Checked {res['checked']} listings in {len(res.get('passes') or [])} searches "
+          f"({res['total_listed']} in the broad one); {res['matching']} are {bar}.")
     for i, r in enumerate(res["results"][:a.top], 1):
         ex = f"~{r['price_ex']:g} ex" if r.get("price_ex") is not None else "price ?"
-        print(f"{i}. {r['name']} ({r['base']}) +{r['upgrade_pct']:g}% | {r['price']} ({ex}) | " + "; ".join(r["mods"]))
+        extra = f", {r['life_es_change']}" if r.get("life_es_change") else ""
+        print(f"{i}. {r['name']} ({r['base']}) +{r['upgrade_pct']:g}% ({r['points']:+.0f} pts{extra}) | "
+              f"{r['price']} ({ex}) | " + "; ".join(r["mods"]))
         for w in r.get("warnings") or []:
             print(f"   ! {w}")
     if not res["results"]:
